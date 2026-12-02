@@ -26,7 +26,7 @@ execute:
   cache: false
 ---
 
-# Introduction
+# Data
 
 ```{r setup}
 
@@ -51,8 +51,6 @@ tar_load(df_lsoa)
 # ggplot theme
 set_theme(theme_minimal())
 ```
-
-# Data  
 
 Data frame `df_lsoa` has `r ncol(df_lsoa) - 1` candidate variables for clustering. Notes on the production of `df_lsoa` are in the [ETL page](etl.qmd). After [exploratory analysis](eda.qmd) we've identified use a subset of variables for clustering (`df_cluster`). The selection and de-selection of variables is made explicit in the code below 
 
@@ -148,7 +146,7 @@ flowchart TD
 
 Our recipe^[{recipes} R package ([recipes.tidymodels.org](https://recipes.tidymodels.org/))] defines how we're preprocessing our data. More specifically it:  
 
-1. Marks `LSOA21CD` as an indetifier so it's kept with the data but excluded from predictors.  
+1. Marks `LSOA21CD` as an identifier, so it's kept with the data but excluded from predictors.  
 1. Transforms skewed variables e.g. `a_road_density_km_per_km2`.  
 1. Standardises our numeric predictors.  
 
@@ -189,12 +187,11 @@ df_cluster_baked |>
 
 # Clustering tendancy
 
-
 ```{r}
 #| label: tbl-hopkins
 #| tbl-cap: "Hopkins statistic"
 
-# Use different sample sizes seeds to check Hopkins statistics stability
+# Use different sample sizes seeds to check Hopkins statistic stability
 sample_sizes <- c(6, 30, 60, 100)
 seeds <- c(2718, 5193, 8064, 3371, 9247)
 
