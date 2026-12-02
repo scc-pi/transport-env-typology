@@ -103,25 +103,59 @@ df_lsoa |>
 
 Our recipe^[{recipes} R package ([recipes.tidymodels.org](https://recipes.tidymodels.org/))]:  
 
+1. Removes selected variables e.g. `cycle_infra_length_m`.   
 1. Specifies the key i.e. `LSOA21CD`.  
-1. Removes selected variables e.g. `cycle_infra_length_m`.  
-1. Normalises numeric data.  
+1. Transforms skewed variable e.g. `a_road_density_km_per_km2`.  
+1. Standardises our numeric data.  
 
-Some notes on selecting and transforming candidate variables are in the [EDA page](eda.qmd)
+Some notes on selecting and transforming candidate variables are in the [EDA page](eda.qmd).  
 
 ```{r}
 #| label: recipe
 #| code-fold: show
 
-# LSOA21CD is kept as an ID so it is not used as a clustering predictor
-lsoa_rec <- recipes::recipe(~ ., data = df_lsoa) |>
-  recipes::update_role(LSOA21CD, new_role = "id") |>
-  recipes::step_rm(
-    starts_with("cycle_infra_"),
-    count_point_n,
-    starts_with("mean_aadf_")
+cluster_vars <- c(
+  "LSOA21CD",
+  # "area_km2",
+  # "road_length_m",
+  # "a_road_length_m",
+  # "road_link_count",
+  "pct_a_road",
+  # "junction_count",
+  "road_density_km_per_km2",
+  "a_road_density_km_per_km2",
+  "junction_density_per_km2",
+  # "mean_speed_limit_mph",
+  # "median_speed_limit_mph",
+  "mean_avg_speed_am_mph",
+  "pct_20mph_or_less",
+  "pct_30mph_or_less",
+  "dist_city_centre_km",
+  # "imd_rank",
+  "imd_decile",
+  # "bus_stop_count",
+  "bus_stop_density_per_km2",
+  "pop_density_per_km2",
+  "pct_no_car",
+  # "hh_no_car",
+  # "hh_total",
+  "pop_16_plus",
+  # "unemployment_count",
+  "unemployment_rate"
+)
+
+df_cluster <- df_lsoa |>
+  select(all_of(cluster_vars))
+
+rec <- recipe(~ ., data = df_cluster) |>
+  update_role(LSOA21CD, new_role = "id") |>
+  step_YeoJohnson(
+    a_road_density_km_per_km2, 
+    pct_a_road,
+    bus_stop_density_per_km2, 
+    pop_density_per_km2
   ) |>
-  recipes::step_normalize(all_numeric_predictors())
+  step_normalize(all_numeric_predictors())
 ```
 
 # Specification.  
@@ -144,7 +178,7 @@ Create a workflow to "bundle together our pre-processing, modelling, and post-pr
 #| label: kmeans-wf
 #| code-fold: show
 
-kmeans_wf <- workflows::workflow(lsoa_rec, kmeans_spec)
+kmeans_wf <- workflows::workflow(rec, kmeans_spec)
 kmeans_wf
 ```
 
@@ -158,7 +192,7 @@ Fit the workflow to the data. The recipe describes *how* to preprocess the data,
 #| code-fold: show
 
 set.seed(1234)
-kmeans_fit <- tidyclust::fit(kmeans_wf, data = df_lsoa)
+kmeans_fit <- tidyclust::fit(kmeans_wf, data = df_cluster)
 kmeans_fit
 ```
 
@@ -180,7 +214,7 @@ tidyclust::extract_centroids(kmeans_fit)
 #| label: kmeans-augment
 
 # Row order matches df_lsoa, so the LSOA ID stays alongside its cluster
-lsoa_clusters <- df_lsoa |>
+lsoa_clusters <- df_cluster |>
   select(LSOA21CD) |>
   mutate(cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster)
 
@@ -194,8 +228,8 @@ The fitted workflow keeps the trained model and the prepped recipe, but not the 
 ```{r}
 #| label: evaluate
 
-tidyclust::sse_within_total(kmeans_fit, df_lsoa)
-tidyclust::sse_ratio(kmeans_fit, df_lsoa)
-tidyclust::silhouette_avg(kmeans_fit, df_lsoa)
+tidyclust::sse_within_total(kmeans_fit, df_cluster)
+tidyclust::sse_ratio(kmeans_fit, df_cluster)
+tidyclust::silhouette_avg(kmeans_fit, df_cluster)
 ```
 

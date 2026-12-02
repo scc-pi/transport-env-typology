@@ -20,8 +20,8 @@ list(
 
   # Sheffield City boundary (SCC AGOL API)
   tar_target(
-    sf_city,
-    get_boundary_city()
+    name = sf_city,
+    command = get_boundary_city()
   ),
 
   # Sheffield LSOAs (ONS Open Geography Portal API)

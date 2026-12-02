@@ -527,7 +527,8 @@ The exploratory analysis above has already identified some variables that we don
 #| fig-width: 6
 #| out-width: 100%
 
-# Deselect some candidate variables
+# Deselect some candidate variables 
+# discounted by earlier analysis
 df_cor <- df_lsoa |> 
   select(!c(
     LSOA21CD,
@@ -537,16 +538,17 @@ df_cor <- df_lsoa |>
   ))
 
 # Correlation matrix
-cor_mat <- cor(df_cor)
+cor_mat <- stats::cor(df_cor)
 
 # Correlation matrix heatmap
-ggcorrplot(
+ggcorrplot::ggcorrplot(
   cor_mat,   
   hc.order = TRUE, 
   hc.rect = 3, 
   outline.color = "white",
   tl.cex = 8
 )
+
 ```
 
 Looking at our heatmap, there are some clear groups of strongly related variables.  
@@ -557,13 +559,13 @@ We can generate an objective list of variables that are statistically redundant.
 #| label: tbl-stat-redundant
 #| tbl-cap: "Statistically redundant variables"
 
-rec <- recipe(~ ., data = df_cor) |> 
-  step_corr(all_numeric_predictors(), threshold = 0.8)
+rec <- recipes::recipe(~ ., data = df_cor) |> 
+  recipes::step_corr(recipes::all_numeric_predictors(), threshold = 0.8)
 
-rec_prep <- prep(rec)
+rec_prep <- recipes::prep(rec)
 
-tidy(rec_prep, number = 1) |> 
-  select(terms) |> 
+broom::tidy(rec_prep, number = 1) |> 
+  dplyr::select(terms) |> 
   my_gt()
 ```
 
@@ -624,11 +626,12 @@ The PCA (Principal Component Analysis) helps us understand the latent dimensions
 
 At this point we need to transform some skewed features and scale all of them. We're going to initially default to Yeo-Johnson transformation and standardising for scaling. *TODO: Why?*
 
-
 ```{r}
-#| label: tbl-standardise
-#| tbl-cap: "Sample of standardised variables" 
+#| label: recipe
+#| eval: false
 
+# Array of candidate variables for clustering  
+# after discounting some vars in previous exploratory analysis
 cluster_vars <- c(
   "LSOA21CD",
   # "area_km2",
@@ -659,6 +662,8 @@ cluster_vars <- c(
   "unemployment_rate"
 )
 
+# Data frame of candidate variables for clustering  
+# after discounting some vars in previous exploratory analysis
 df_cluster <- df_lsoa |>
   select(all_of(cluster_vars))
 
@@ -673,6 +678,12 @@ rec <- recipe(~ ., data = df_cluster) |>
   step_normalize(all_numeric_predictors())
 
 # df_var_info <- rec$var_info
+```
+
+```{r}
+#| label: tbl-standardise
+#| tbl-cap: "Sample of standardised variables" 
+#| eval: false
 
 rec_prep <- prep(rec)
 
@@ -689,6 +700,7 @@ df_pca |>
 ```{r}
 #| label: fig-pca-scree
 #| fig-cap: "Skree plot"
+#| eval: false
 
 pca_obj <- prcomp(df_pca, scale. = FALSE)
 
@@ -703,6 +715,7 @@ The first two components explain about 46% of the variance, and the curve flatte
 ```{r}
 #| label: fig-pca-bi
 #| fig-cap: "Biplot"
+#| eval: false
 
 fviz_pca_biplot(pca_obj)
 ```
@@ -713,8 +726,67 @@ fviz_pca_biplot(pca_obj)
 #| label: fig-hopkins
 #| fig-cap: "Hopkins statistic"
 
-hopkins <- get_clust_tendency(df_pca, n = 6)
-hopkins$plot
+# Array of candidate variables for clustering  
+# after discounting some vars in previous exploratory analysis
+cluster_vars <- c(
+  "LSOA21CD",
+  # "area_km2",
+  # "road_length_m",
+  # "a_road_length_m",
+  # "road_link_count",
+  "pct_a_road",
+  # "junction_count",
+  "road_density_km_per_km2",
+  "a_road_density_km_per_km2",
+  "junction_density_per_km2",
+  # "mean_speed_limit_mph",
+  # "median_speed_limit_mph",
+  "mean_avg_speed_am_mph",
+  "pct_20mph_or_less",
+  "pct_30mph_or_less",
+  "dist_city_centre_km",
+  # "imd_rank",
+  "imd_decile",
+  # "bus_stop_count",
+  "bus_stop_density_per_km2",
+  "pop_density_per_km2",
+  "pct_no_car",
+  # "hh_no_car",
+  # "hh_total",
+  "pop_16_plus",
+  # "unemployment_count",
+  "unemployment_rate"
+)
+
+# Data frame of candidate variables for clustering  
+# after discounting some vars in previous exploratory analysis
+df_cluster <- df_lsoa |>
+  dplyr::select(all_of(cluster_vars))
+
+# Create a recipe for preprocessing data
+rec <- recipes::recipe(~ ., data = df_cluster) |>
+  recipes::update_role(LSOA21CD, new_role = "id") |> #identify primary key
+  recipes::step_YeoJohnson( #transform some skewed data
+    a_road_density_km_per_km2, 
+    pct_a_road,
+    bus_stop_density_per_km2, 
+    pop_density_per_km2
+  ) |>
+  recipes::step_normalize(all_numeric_predictors()) #centre & scale numeric data
+
+# Train & bake the recipe
+df_cluster_baked <- rec |>
+  recipes::prep() |>
+  recipes::bake(new_data = NULL)
+
+# Calculate the Hopkins statistic of clustering tendency
+hopkins <- df_cluster_baked |> 
+  select(-LSOA21CD) |> 
+  factoextra::get_clust_tendency(, n = 6)
+hopkins_stat <- round(hopkins$hopkins_stat, 4)
+
+# hopkins <- get_clust_tendency(df_pca, n = 6)
+# hopkins$plot
 ```
 
 A Hopkins statistic of `r round(hopkins$hopkins_stat, 4)` indicates a strong clustering tendency and supports proceeding with clustering.
