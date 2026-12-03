@@ -126,7 +126,7 @@ install.packages(c(
   "gt", "gtExtras", "readxl",
   "leaflet", "osdatahub", "tidymodels",
   "tidyclust", "skimr", "usethis",
-  "ggcorrplot", "factoextra",
+  "ggcorrplot", "factoextra", "hopkins",
   "writexl", "usethis"
 ))
 ```

@@ -52,7 +52,7 @@ tar_load(df_lsoa)
 set_theme(theme_minimal())
 ```
 
-Data frame `df_lsoa` has `r ncol(df_lsoa) - 1` candidate variables for clustering. Notes on the production of `df_lsoa` are in the [ETL page](etl.qmd). After [exploratory analysis](eda.qmd) we've identified use a subset of variables for clustering (`df_cluster`). The selection and de-selection of variables is made explicit in the code below 
+Data frame `df_lsoa` has `r ncol(df_lsoa) - 1` candidate variables. Notes on the production of `df_lsoa` are in the [ETL page](etl.qmd). After [exploratory analysis](eda.qmd) we've identified use a subset of variables for clustering (`df_cluster`). The selection and de-selection of variables is made explicit in the code below 
 
 ```{r}
 #| label: cluster-vars
@@ -191,45 +191,21 @@ df_cluster_baked |>
 #| label: tbl-hopkins
 #| tbl-cap: "Hopkins statistic"
 
-# Use different sample sizes seeds to check Hopkins statistic stability
-sample_sizes <- c(6, 30, 60, 100)
-seeds <- c(2718, 5193, 8064, 3371, 9247)
-
 # Hopkins needs numeric columns only, so drop the LSOA ID (primary key)
-df_hopkins <- df_cluster_baked |>
-  select(-LSOA21CD)
+mat_hopkins <- df_cluster_baked |>
+  select(-LSOA21CD) |>
+  as.matrix()
 
-# Different sample size and seed permutations
-df_grid <- tidyr::expand_grid(n = sample_sizes, seed = seeds)
+# d = 1 because the default (d = ncol(X)) raises distances to the power of the
+# number of variables (13), which saturates near 1 even for random data
+set.seed(7415)
+hopkins_stat <- hopkins::hopkins(mat_hopkins, m = 30, d = 1)
 
-# Hopkins results from different sample size and seed runs
-df_hopkins_runs <- df_grid |>
-  dplyr::mutate(
-    hopkins_stat = purrr::map2_dbl(
-      n, 
-      seed,
-      \(n_i, seed_i) {
-        factoextra::get_clust_tendency(
-          df_hopkins, n = n_i, graph = FALSE, seed = seed_i
-        )$hopkins_stat
-      }
-    )
-  )
-
-# Display
-df_hopkins_runs |>
-  group_by(n) |>
-  summarise(
-    mean = mean(hopkins_stat),
-    sd = sd(hopkins_stat),
-    min = min(hopkins_stat),
-    max = max(hopkins_stat),
-    .groups = "drop"
-  ) |> 
+tibble(`Hopkins statistic` = round(hopkins_stat, 2)) |>
   my_gt()
 ```
 
-The Hopkins statistic is stable across different seeds and sample sizes. It's around 0.78, indicating a moderate to fairly high clustering tendency and supports proceeding with clustering.
+The Hopkins statistic measures the clustering tendency of a dataset. Our data scores about 0.78, which indicates a moderate clustering tendency and supports proceeding with clustering.
 
 # Specification  
 

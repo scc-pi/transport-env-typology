@@ -239,7 +239,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">Last updated 02 December, 2026</p>
+      <p class="date">Last updated 03 December, 2026</p>
     </div>
   </div>
   
@@ -278,7 +278,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="fu">set_theme</span>(<span class="fu">theme_minimal</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<p>Data frame <code>df_lsoa</code> has 28 candidate variables for clustering. Notes on the production of <code>df_lsoa</code> are in the <a href="./etl.html">ETL page</a>. After <a href="./eda.html">exploratory analysis</a> we’ve identified use a subset of variables for clustering (<code>df_cluster</code>). The selection and de-selection of variables is made explicit in the code below</p>
+<p>Data frame <code>df_lsoa</code> has 33 candidate variables. Notes on the production of <code>df_lsoa</code> are in the <a href="./etl.html">ETL page</a>. After <a href="./eda.html">exploratory analysis</a> we’ve identified use a subset of variables for clustering (<code>df_cluster</code>). The selection and de-selection of variables is made explicit in the code below</p>
 <div class="cell">
 <details open="" class="code-fold">
 <summary>Code</summary>
@@ -487,42 +487,18 @@ $ unemployment_rate         &lt;dbl&gt; -0.02083212, -1.38290163, -1.20462392, -
 <div class="cell">
 <details class="code-fold">
 <summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Use different sample sizes seeds to check Hopkins statistics stability</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>sample_sizes <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">6</span>, <span class="dv">30</span>, <span class="dv">60</span>, <span class="dv">100</span>)</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>seeds <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">2718</span>, <span class="dv">5193</span>, <span class="dv">8064</span>, <span class="dv">3371</span>, <span class="dv">9247</span>)</span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Hopkins needs numeric columns only, so drop the LSOA ID (primary key)</span></span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>df_hopkins <span class="ot">&lt;-</span> df_cluster_baked <span class="sc">|&gt;</span></span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>LSOA21CD)</span>
-<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Different sample size and seed permutations</span></span>
-<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>df_grid <span class="ot">&lt;-</span> tidyr<span class="sc">::</span><span class="fu">expand_grid</span>(<span class="at">n =</span> sample_sizes, <span class="at">seed =</span> seeds)</span>
-<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a><span class="co"># Hopkins results from different sample size and seed runs</span></span>
-<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>df_hopkins_runs <span class="ot">&lt;-</span> df_grid <span class="sc">|&gt;</span></span>
-<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">mutate</span>(</span>
-<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">hopkins_stat =</span> purrr<span class="sc">::</span><span class="fu">map2_dbl</span>(</span>
-<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a>      n, </span>
-<span id="cb8-17"><a href="#cb8-17" aria-hidden="true" tabindex="-1"></a>      seed,</span>
-<span id="cb8-18"><a href="#cb8-18" aria-hidden="true" tabindex="-1"></a>      \(n_i, seed_i) {</span>
-<span id="cb8-19"><a href="#cb8-19" aria-hidden="true" tabindex="-1"></a>        factoextra<span class="sc">::</span><span class="fu">get_clust_tendency</span>(</span>
-<span id="cb8-20"><a href="#cb8-20" aria-hidden="true" tabindex="-1"></a>          df_hopkins, <span class="at">n =</span> n_i, <span class="at">graph =</span> <span class="cn">FALSE</span>, <span class="at">seed =</span> seed_i</span>
-<span id="cb8-21"><a href="#cb8-21" aria-hidden="true" tabindex="-1"></a>        )<span class="sc">$</span>hopkins_stat</span>
-<span id="cb8-22"><a href="#cb8-22" aria-hidden="true" tabindex="-1"></a>      }</span>
-<span id="cb8-23"><a href="#cb8-23" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb8-24"><a href="#cb8-24" aria-hidden="true" tabindex="-1"></a>  )</span>
-<span id="cb8-25"><a href="#cb8-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-26"><a href="#cb8-26" aria-hidden="true" tabindex="-1"></a><span class="co"># Display</span></span>
-<span id="cb8-27"><a href="#cb8-27" aria-hidden="true" tabindex="-1"></a>df_hopkins_runs <span class="sc">|&gt;</span></span>
-<span id="cb8-28"><a href="#cb8-28" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(n) <span class="sc">|&gt;</span></span>
-<span id="cb8-29"><a href="#cb8-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
-<span id="cb8-30"><a href="#cb8-30" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean =</span> <span class="fu">mean</span>(hopkins_stat),</span>
-<span id="cb8-31"><a href="#cb8-31" aria-hidden="true" tabindex="-1"></a>    <span class="at">sd =</span> <span class="fu">sd</span>(hopkins_stat),</span>
-<span id="cb8-32"><a href="#cb8-32" aria-hidden="true" tabindex="-1"></a>    <span class="at">min =</span> <span class="fu">min</span>(hopkins_stat),</span>
-<span id="cb8-33"><a href="#cb8-33" aria-hidden="true" tabindex="-1"></a>    <span class="at">max =</span> <span class="fu">max</span>(hopkins_stat),</span>
-<span id="cb8-34"><a href="#cb8-34" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">"drop"</span></span>
-<span id="cb8-35"><a href="#cb8-35" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span> </span>
-<span id="cb8-36"><a href="#cb8-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">my_gt</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Hopkins needs numeric columns only, so drop the LSOA ID (primary key)</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>mat_hopkins <span class="ot">&lt;-</span> df_cluster_baked <span class="sc">|&gt;</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>LSOA21CD) <span class="sc">|&gt;</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">as.matrix</span>()</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="co"># d = 1 because the default (d = ncol(X)) raises distances to the power of the</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="co"># number of variables (13), which saturates near 1 even for random data</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">7415</span>)</span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>hopkins_stat <span class="ot">&lt;-</span> hopkins<span class="sc">::</span><span class="fu">hopkins</span>(mat_hopkins, <span class="at">m =</span> <span class="dv">30</span>, <span class="at">d =</span> <span class="dv">1</span>)</span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(<span class="st">`</span><span class="at">Hopkins statistic</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">round</span>(hopkins_stat, <span class="dv">2</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">my_gt</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div id="tbl-hopkins" class="cell quarto-float quarto-figure quarto-figure-left anchored">
 <figure class="quarto-float quarto-float-tbl figure">
@@ -531,24 +507,24 @@ Table&nbsp;1: Hopkins statistic
 </figcaption>
 <div aria-describedby="tbl-hopkins-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <div class="cell-output-display">
-<div id="vnrwhzfizc" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<div id="wxaqfcqzsg" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
 <style>@import url("https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap");
-#vnrwhzfizc table {
+#wxaqfcqzsg table {
   font-family: 'Noto Sans', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-#vnrwhzfizc thead, #vnrwhzfizc tbody, #vnrwhzfizc tfoot, #vnrwhzfizc tr, #vnrwhzfizc td, #vnrwhzfizc th {
+#wxaqfcqzsg thead, #wxaqfcqzsg tbody, #wxaqfcqzsg tfoot, #wxaqfcqzsg tr, #wxaqfcqzsg td, #wxaqfcqzsg th {
   border-style: none;
 }
 
-#vnrwhzfizc p {
+#wxaqfcqzsg p {
   margin: 0;
   padding: 0;
 }
 
-#vnrwhzfizc .gt_table {
+#wxaqfcqzsg .gt_table {
   display: table;
   border-collapse: collapse;
   line-height: normal;
@@ -574,12 +550,12 @@ Table&nbsp;1: Hopkins statistic
   border-left-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_caption {
+#wxaqfcqzsg .gt_caption {
   padding-top: 4px;
   padding-bottom: 4px;
 }
 
-#vnrwhzfizc .gt_title {
+#wxaqfcqzsg .gt_title {
   color: #333333;
   font-size: 125%;
   font-weight: initial;
@@ -591,7 +567,7 @@ Table&nbsp;1: Hopkins statistic
   border-bottom-width: 0;
 }
 
-#vnrwhzfizc .gt_subtitle {
+#wxaqfcqzsg .gt_subtitle {
   color: #333333;
   font-size: 85%;
   font-weight: initial;
@@ -603,7 +579,7 @@ Table&nbsp;1: Hopkins statistic
   border-top-width: 0;
 }
 
-#vnrwhzfizc .gt_heading {
+#wxaqfcqzsg .gt_heading {
   background-color: #F6F6F6;
   text-align: left;
   border-bottom-color: #F6F6F6;
@@ -615,13 +591,13 @@ Table&nbsp;1: Hopkins statistic
   border-right-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_bottom_border {
+#wxaqfcqzsg .gt_bottom_border {
   border-bottom-style: solid;
   border-bottom-width: 0px;
   border-bottom-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_col_headings {
+#wxaqfcqzsg .gt_col_headings {
   border-top-style: solid;
   border-top-width: 1px;
   border-top-color: #40C5FF;
@@ -636,7 +612,7 @@ Table&nbsp;1: Hopkins statistic
   border-right-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_col_heading {
+#wxaqfcqzsg .gt_col_heading {
   color: #333333;
   background-color: #F6F6F6;
   font-size: 100%;
@@ -656,7 +632,7 @@ Table&nbsp;1: Hopkins statistic
   overflow-x: hidden;
 }
 
-#vnrwhzfizc .gt_column_spanner_outer {
+#wxaqfcqzsg .gt_column_spanner_outer {
   color: #333333;
   background-color: #F6F6F6;
   font-size: 100%;
@@ -668,15 +644,15 @@ Table&nbsp;1: Hopkins statistic
   padding-right: 4px;
 }
 
-#vnrwhzfizc .gt_column_spanner_outer:first-child {
+#wxaqfcqzsg .gt_column_spanner_outer:first-child {
   padding-left: 0;
 }
 
-#vnrwhzfizc .gt_column_spanner_outer:last-child {
+#wxaqfcqzsg .gt_column_spanner_outer:last-child {
   padding-right: 0;
 }
 
-#vnrwhzfizc .gt_column_spanner {
+#wxaqfcqzsg .gt_column_spanner {
   border-bottom-style: solid;
   border-bottom-width: 2px;
   border-bottom-color: #ECECEC;
@@ -688,11 +664,11 @@ Table&nbsp;1: Hopkins statistic
   width: 100%;
 }
 
-#vnrwhzfizc .gt_spanner_row {
+#wxaqfcqzsg .gt_spanner_row {
   border-bottom-style: hidden;
 }
 
-#vnrwhzfizc .gt_group_heading {
+#wxaqfcqzsg .gt_group_heading {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -718,7 +694,7 @@ Table&nbsp;1: Hopkins statistic
   text-align: left;
 }
 
-#vnrwhzfizc .gt_empty_group_heading {
+#wxaqfcqzsg .gt_empty_group_heading {
   padding: 0.5px;
   color: #333333;
   background-color: #F6F6F6;
@@ -733,15 +709,15 @@ Table&nbsp;1: Hopkins statistic
   vertical-align: middle;
 }
 
-#vnrwhzfizc .gt_from_md > :first-child {
+#wxaqfcqzsg .gt_from_md > :first-child {
   margin-top: 0;
 }
 
-#vnrwhzfizc .gt_from_md > :last-child {
+#wxaqfcqzsg .gt_from_md > :last-child {
   margin-bottom: 0;
 }
 
-#vnrwhzfizc .gt_row {
+#wxaqfcqzsg .gt_row {
   padding-top: 2px;
   padding-bottom: 2px;
   padding-left: 5px;
@@ -760,7 +736,7 @@ Table&nbsp;1: Hopkins statistic
   overflow-x: hidden;
 }
 
-#vnrwhzfizc .gt_stub {
+#wxaqfcqzsg .gt_stub {
   color: #333333;
   background-color: #F6F6F6;
   font-size: 100%;
@@ -773,7 +749,7 @@ Table&nbsp;1: Hopkins statistic
   padding-right: 5px;
 }
 
-#vnrwhzfizc .gt_stub_row_group {
+#wxaqfcqzsg .gt_stub_row_group {
   color: #333333;
   background-color: #F6F6F6;
   font-size: 100%;
@@ -787,15 +763,15 @@ Table&nbsp;1: Hopkins statistic
   vertical-align: top;
 }
 
-#vnrwhzfizc .gt_row_group_first td {
+#wxaqfcqzsg .gt_row_group_first td {
   border-top-width: 1px;
 }
 
-#vnrwhzfizc .gt_row_group_first th {
+#wxaqfcqzsg .gt_row_group_first th {
   border-top-width: 1px;
 }
 
-#vnrwhzfizc .gt_summary_row {
+#wxaqfcqzsg .gt_summary_row {
   color: #333333;
   background-color: #F6F6F6;
   text-transform: inherit;
@@ -805,16 +781,16 @@ Table&nbsp;1: Hopkins statistic
   padding-right: 5px;
 }
 
-#vnrwhzfizc .gt_first_summary_row {
+#wxaqfcqzsg .gt_first_summary_row {
   border-top-style: solid;
   border-top-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_first_summary_row.thick {
+#wxaqfcqzsg .gt_first_summary_row.thick {
   border-top-width: 2px;
 }
 
-#vnrwhzfizc .gt_last_summary_row {
+#wxaqfcqzsg .gt_last_summary_row {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -824,7 +800,7 @@ Table&nbsp;1: Hopkins statistic
   border-bottom-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_grand_summary_row {
+#wxaqfcqzsg .gt_grand_summary_row {
   color: #333333;
   background-color: #F6F6F6;
   text-transform: inherit;
@@ -834,7 +810,7 @@ Table&nbsp;1: Hopkins statistic
   padding-right: 5px;
 }
 
-#vnrwhzfizc .gt_first_grand_summary_row {
+#wxaqfcqzsg .gt_first_grand_summary_row {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -844,7 +820,7 @@ Table&nbsp;1: Hopkins statistic
   border-top-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_last_grand_summary_row_top {
+#wxaqfcqzsg .gt_last_grand_summary_row_top {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -854,11 +830,11 @@ Table&nbsp;1: Hopkins statistic
   border-bottom-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_striped {
+#wxaqfcqzsg .gt_striped {
   background-color: #ECECEC;
 }
 
-#vnrwhzfizc .gt_table_body {
+#wxaqfcqzsg .gt_table_body {
   border-top-style: solid;
   border-top-width: 2px;
   border-top-color: #D3D3D3;
@@ -867,7 +843,7 @@ Table&nbsp;1: Hopkins statistic
   border-bottom-color: #FFFFFF;
 }
 
-#vnrwhzfizc .gt_footnotes {
+#wxaqfcqzsg .gt_footnotes {
   color: #333333;
   background-color: #F6F6F6;
   border-bottom-style: none;
@@ -881,7 +857,7 @@ Table&nbsp;1: Hopkins statistic
   border-right-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_footnote {
+#wxaqfcqzsg .gt_footnote {
   margin: 0px;
   font-size: 90%;
   padding-top: 4px;
@@ -890,7 +866,7 @@ Table&nbsp;1: Hopkins statistic
   padding-right: 5px;
 }
 
-#vnrwhzfizc .gt_sourcenotes {
+#wxaqfcqzsg .gt_sourcenotes {
   color: #333333;
   background-color: #F6F6F6;
   border-bottom-style: none;
@@ -904,7 +880,7 @@ Table&nbsp;1: Hopkins statistic
   border-right-color: #D3D3D3;
 }
 
-#vnrwhzfizc .gt_sourcenote {
+#wxaqfcqzsg .gt_sourcenote {
   font-size: 12px;
   padding-top: 4px;
   padding-bottom: 4px;
@@ -912,72 +888,72 @@ Table&nbsp;1: Hopkins statistic
   padding-right: 5px;
 }
 
-#vnrwhzfizc .gt_left {
+#wxaqfcqzsg .gt_left {
   text-align: left;
 }
 
-#vnrwhzfizc .gt_center {
+#wxaqfcqzsg .gt_center {
   text-align: center;
 }
 
-#vnrwhzfizc .gt_right {
+#wxaqfcqzsg .gt_right {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-#vnrwhzfizc .gt_font_normal {
+#wxaqfcqzsg .gt_font_normal {
   font-weight: normal;
 }
 
-#vnrwhzfizc .gt_font_bold {
+#wxaqfcqzsg .gt_font_bold {
   font-weight: bold;
 }
 
-#vnrwhzfizc .gt_font_italic {
+#wxaqfcqzsg .gt_font_italic {
   font-style: italic;
 }
 
-#vnrwhzfizc .gt_super {
+#wxaqfcqzsg .gt_super {
   font-size: 65%;
 }
 
-#vnrwhzfizc .gt_footnote_marks {
+#wxaqfcqzsg .gt_footnote_marks {
   font-size: 75%;
   vertical-align: 0.4em;
   position: initial;
 }
 
-#vnrwhzfizc .gt_asterisk {
+#wxaqfcqzsg .gt_asterisk {
   font-size: 100%;
   vertical-align: 0;
 }
 
-#vnrwhzfizc .gt_indent_1 {
+#wxaqfcqzsg .gt_indent_1 {
   text-indent: 5px;
 }
 
-#vnrwhzfizc .gt_indent_2 {
+#wxaqfcqzsg .gt_indent_2 {
   text-indent: 10px;
 }
 
-#vnrwhzfizc .gt_indent_3 {
+#wxaqfcqzsg .gt_indent_3 {
   text-indent: 15px;
 }
 
-#vnrwhzfizc .gt_indent_4 {
+#wxaqfcqzsg .gt_indent_4 {
   text-indent: 20px;
 }
 
-#vnrwhzfizc .gt_indent_5 {
+#wxaqfcqzsg .gt_indent_5 {
   text-indent: 25px;
 }
 
-#vnrwhzfizc .katex-display {
+#wxaqfcqzsg .katex-display {
   display: inline-flex !important;
   margin-bottom: 0.75em !important;
 }
 
-#vnrwhzfizc div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
+#wxaqfcqzsg div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
   height: 0px !important;
 }
 </style>
@@ -985,41 +961,12 @@ Table&nbsp;1: Hopkins statistic
 <table class="gt_table do-not-create-environment cell caption-top table table-sm table-striped small" data-quarto-bootstrap="false">
 <thead>
 <tr class="gt_col_headings header">
-<th id="n" class="gt_col_heading gt_columns_bottom_border gt_right" data-quarto-table-cell-role="th" scope="col">n</th>
-<th id="mean" class="gt_col_heading gt_columns_bottom_border gt_right" data-quarto-table-cell-role="th" scope="col">mean</th>
-<th id="sd" class="gt_col_heading gt_columns_bottom_border gt_right" data-quarto-table-cell-role="th" scope="col">sd</th>
-<th id="min" class="gt_col_heading gt_columns_bottom_border gt_right" data-quarto-table-cell-role="th" scope="col">min</th>
-<th id="max" class="gt_col_heading gt_columns_bottom_border gt_right" data-quarto-table-cell-role="th" scope="col">max</th>
+<th id="Hopkins-statistic" class="gt_col_heading gt_columns_bottom_border gt_right" data-quarto-table-cell-role="th" scope="col">Hopkins statistic</th>
 </tr>
 </thead>
 <tbody class="gt_table_body">
 <tr class="odd">
-<td class="gt_row gt_right" headers="n" style="border-top-width: 0px; border-top-style: solid; border-top-color: white">6</td>
-<td class="gt_row gt_right" headers="mean" style="border-top-width: 0px; border-top-style: solid; border-top-color: white">1</td>
-<td class="gt_row gt_right" headers="sd" style="border-top-width: 0px; border-top-style: solid; border-top-color: white">0.000008050</td>
-<td class="gt_row gt_right" headers="min" style="border-top-width: 0px; border-top-style: solid; border-top-color: white">1</td>
-<td class="gt_row gt_right" headers="max" style="border-top-width: 0px; border-top-style: solid; border-top-color: white">1</td>
-</tr>
-<tr class="even">
-<td class="gt_row gt_right gt_striped" headers="n">30</td>
-<td class="gt_row gt_right gt_striped" headers="mean">1</td>
-<td class="gt_row gt_right gt_striped" headers="sd">0.000000496</td>
-<td class="gt_row gt_right gt_striped" headers="min">1</td>
-<td class="gt_row gt_right gt_striped" headers="max">1</td>
-</tr>
-<tr class="odd">
-<td class="gt_row gt_right" headers="n">60</td>
-<td class="gt_row gt_right" headers="mean">1</td>
-<td class="gt_row gt_right" headers="sd">0.000003360</td>
-<td class="gt_row gt_right" headers="min">1</td>
-<td class="gt_row gt_right" headers="max">1</td>
-</tr>
-<tr class="even">
-<td class="gt_row gt_right gt_striped" headers="n">100</td>
-<td class="gt_row gt_right gt_striped" headers="mean">1</td>
-<td class="gt_row gt_right gt_striped" headers="sd">0.000001620</td>
-<td class="gt_row gt_right gt_striped" headers="min">1</td>
-<td class="gt_row gt_right gt_striped" headers="max">1</td>
+<td class="gt_row gt_right" headers="Hopkins statistic" style="border-top-width: 0px; border-top-style: solid; border-top-color: white">0.78</td>
 </tr>
 </tbody>
 </table>
@@ -1030,7 +977,7 @@ Table&nbsp;1: Hopkins statistic
 </figure>
 </div>
 </div>
-<p>The Hopkins statistic is stable across different seeds and sample sizes. It’s around 0.78, indicating a moderate to fairly high clustering tendency and supports proceeding with clustering.</p>
+<p>The Hopkins statistic measures the clustering tendency of a dataset. Our data scores about 0.78, which indicates a moderate clustering tendency and supports proceeding with clustering.</p>
 </section>
 <section id="specification" class="level1" data-number="6">
 <h1 data-number="6"><span class="header-section-number">6</span> Specification</h1>
@@ -1792,7 +1739,7 @@ and 2 more lines.</code></pre>
 <span id="cb27-52"><a href="#cb27-52" aria-hidden="true" tabindex="-1"></a><span class="fu">set_theme</span>(<span class="fu">theme_minimal</span>())</span>
 <span id="cb27-53"><a href="#cb27-53" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 <span id="cb27-54"><a href="#cb27-54" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-55"><a href="#cb27-55" aria-hidden="true" tabindex="-1"></a>Data frame <span class="in">`df_lsoa`</span> has <span class="in">`r ncol(df_lsoa) - 1`</span> candidate variables for clustering. Notes on the production of <span class="in">`df_lsoa`</span> are in the <span class="co">[</span><span class="ot">ETL page</span><span class="co">](etl.qmd)</span>. After <span class="co">[</span><span class="ot">exploratory analysis</span><span class="co">](eda.qmd)</span> we've identified use a subset of variables for clustering (<span class="in">`df_cluster`</span>). The selection and de-selection of variables is made explicit in the code below </span>
+<span id="cb27-55"><a href="#cb27-55" aria-hidden="true" tabindex="-1"></a>Data frame <span class="in">`df_lsoa`</span> has <span class="in">`r ncol(df_lsoa) - 1`</span> candidate variables. Notes on the production of <span class="in">`df_lsoa`</span> are in the <span class="co">[</span><span class="ot">ETL page</span><span class="co">](etl.qmd)</span>. After <span class="co">[</span><span class="ot">exploratory analysis</span><span class="co">](eda.qmd)</span> we've identified use a subset of variables for clustering (<span class="in">`df_cluster`</span>). The selection and de-selection of variables is made explicit in the code below </span>
 <span id="cb27-56"><a href="#cb27-56" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb27-59"><a href="#cb27-59" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
 <span id="cb27-60"><a href="#cb27-60" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: cluster-vars</span></span>
@@ -1931,120 +1878,96 @@ and 2 more lines.</code></pre>
 <span id="cb27-201"><a href="#cb27-201" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: tbl-hopkins</span></span>
 <span id="cb27-202"><a href="#cb27-202" aria-hidden="true" tabindex="-1"></a><span class="co">#| tbl-cap: "Hopkins statistic"</span></span>
 <span id="cb27-203"><a href="#cb27-203" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-204"><a href="#cb27-204" aria-hidden="true" tabindex="-1"></a><span class="co"># Use different sample sizes seeds to check Hopkins statistics stability</span></span>
-<span id="cb27-205"><a href="#cb27-205" aria-hidden="true" tabindex="-1"></a>sample_sizes <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">6</span>, <span class="dv">30</span>, <span class="dv">60</span>, <span class="dv">100</span>)</span>
-<span id="cb27-206"><a href="#cb27-206" aria-hidden="true" tabindex="-1"></a>seeds <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">2718</span>, <span class="dv">5193</span>, <span class="dv">8064</span>, <span class="dv">3371</span>, <span class="dv">9247</span>)</span>
-<span id="cb27-207"><a href="#cb27-207" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-208"><a href="#cb27-208" aria-hidden="true" tabindex="-1"></a><span class="co"># Hopkins needs numeric columns only, so drop the LSOA ID (primary key)</span></span>
-<span id="cb27-209"><a href="#cb27-209" aria-hidden="true" tabindex="-1"></a>df_hopkins <span class="ot">&lt;-</span> df_cluster_baked <span class="sc">|&gt;</span></span>
-<span id="cb27-210"><a href="#cb27-210" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>LSOA21CD)</span>
-<span id="cb27-211"><a href="#cb27-211" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-212"><a href="#cb27-212" aria-hidden="true" tabindex="-1"></a><span class="co"># Different sample size and seed permutations</span></span>
-<span id="cb27-213"><a href="#cb27-213" aria-hidden="true" tabindex="-1"></a>df_grid <span class="ot">&lt;-</span> tidyr<span class="sc">::</span><span class="fu">expand_grid</span>(<span class="at">n =</span> sample_sizes, <span class="at">seed =</span> seeds)</span>
-<span id="cb27-214"><a href="#cb27-214" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-215"><a href="#cb27-215" aria-hidden="true" tabindex="-1"></a><span class="co"># Hopkins results from different sample size and seed runs</span></span>
-<span id="cb27-216"><a href="#cb27-216" aria-hidden="true" tabindex="-1"></a>df_hopkins_runs <span class="ot">&lt;-</span> df_grid <span class="sc">|&gt;</span></span>
-<span id="cb27-217"><a href="#cb27-217" aria-hidden="true" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">mutate</span>(</span>
-<span id="cb27-218"><a href="#cb27-218" aria-hidden="true" tabindex="-1"></a>    <span class="at">hopkins_stat =</span> purrr<span class="sc">::</span><span class="fu">map2_dbl</span>(</span>
-<span id="cb27-219"><a href="#cb27-219" aria-hidden="true" tabindex="-1"></a>      n, </span>
-<span id="cb27-220"><a href="#cb27-220" aria-hidden="true" tabindex="-1"></a>      seed,</span>
-<span id="cb27-221"><a href="#cb27-221" aria-hidden="true" tabindex="-1"></a>      \(n_i, seed_i) {</span>
-<span id="cb27-222"><a href="#cb27-222" aria-hidden="true" tabindex="-1"></a>        factoextra<span class="sc">::</span><span class="fu">get_clust_tendency</span>(</span>
-<span id="cb27-223"><a href="#cb27-223" aria-hidden="true" tabindex="-1"></a>          df_hopkins, <span class="at">n =</span> n_i, <span class="at">graph =</span> <span class="cn">FALSE</span>, <span class="at">seed =</span> seed_i</span>
-<span id="cb27-224"><a href="#cb27-224" aria-hidden="true" tabindex="-1"></a>        )<span class="sc">$</span>hopkins_stat</span>
-<span id="cb27-225"><a href="#cb27-225" aria-hidden="true" tabindex="-1"></a>      }</span>
-<span id="cb27-226"><a href="#cb27-226" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb27-227"><a href="#cb27-227" aria-hidden="true" tabindex="-1"></a>  )</span>
-<span id="cb27-228"><a href="#cb27-228" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-229"><a href="#cb27-229" aria-hidden="true" tabindex="-1"></a><span class="co"># Display</span></span>
-<span id="cb27-230"><a href="#cb27-230" aria-hidden="true" tabindex="-1"></a>df_hopkins_runs <span class="sc">|&gt;</span></span>
-<span id="cb27-231"><a href="#cb27-231" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(n) <span class="sc">|&gt;</span></span>
-<span id="cb27-232"><a href="#cb27-232" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
-<span id="cb27-233"><a href="#cb27-233" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean =</span> <span class="fu">mean</span>(hopkins_stat),</span>
-<span id="cb27-234"><a href="#cb27-234" aria-hidden="true" tabindex="-1"></a>    <span class="at">sd =</span> <span class="fu">sd</span>(hopkins_stat),</span>
-<span id="cb27-235"><a href="#cb27-235" aria-hidden="true" tabindex="-1"></a>    <span class="at">min =</span> <span class="fu">min</span>(hopkins_stat),</span>
-<span id="cb27-236"><a href="#cb27-236" aria-hidden="true" tabindex="-1"></a>    <span class="at">max =</span> <span class="fu">max</span>(hopkins_stat),</span>
-<span id="cb27-237"><a href="#cb27-237" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">"drop"</span></span>
-<span id="cb27-238"><a href="#cb27-238" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span> </span>
-<span id="cb27-239"><a href="#cb27-239" aria-hidden="true" tabindex="-1"></a>  <span class="fu">my_gt</span>()</span>
-<span id="cb27-240"><a href="#cb27-240" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb27-241"><a href="#cb27-241" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-242"><a href="#cb27-242" aria-hidden="true" tabindex="-1"></a>The Hopkins statistic is stable across different seeds and sample sizes. It's around 0.78, indicating a moderate to fairly high clustering tendency and supports proceeding with clustering.</span>
+<span id="cb27-204"><a href="#cb27-204" aria-hidden="true" tabindex="-1"></a><span class="co"># Hopkins needs numeric columns only, so drop the LSOA ID (primary key)</span></span>
+<span id="cb27-205"><a href="#cb27-205" aria-hidden="true" tabindex="-1"></a>mat_hopkins <span class="ot">&lt;-</span> df_cluster_baked <span class="sc">|&gt;</span></span>
+<span id="cb27-206"><a href="#cb27-206" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>LSOA21CD) <span class="sc">|&gt;</span></span>
+<span id="cb27-207"><a href="#cb27-207" aria-hidden="true" tabindex="-1"></a>  <span class="fu">as.matrix</span>()</span>
+<span id="cb27-208"><a href="#cb27-208" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-209"><a href="#cb27-209" aria-hidden="true" tabindex="-1"></a><span class="co"># d = 1 because the default (d = ncol(X)) raises distances to the power of the</span></span>
+<span id="cb27-210"><a href="#cb27-210" aria-hidden="true" tabindex="-1"></a><span class="co"># number of variables (13), which saturates near 1 even for random data</span></span>
+<span id="cb27-211"><a href="#cb27-211" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">7415</span>)</span>
+<span id="cb27-212"><a href="#cb27-212" aria-hidden="true" tabindex="-1"></a>hopkins_stat <span class="ot">&lt;-</span> hopkins<span class="sc">::</span><span class="fu">hopkins</span>(mat_hopkins, <span class="at">m =</span> <span class="dv">30</span>, <span class="at">d =</span> <span class="dv">1</span>)</span>
+<span id="cb27-213"><a href="#cb27-213" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-214"><a href="#cb27-214" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(<span class="st">`</span><span class="at">Hopkins statistic</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">round</span>(hopkins_stat, <span class="dv">2</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb27-215"><a href="#cb27-215" aria-hidden="true" tabindex="-1"></a>  <span class="fu">my_gt</span>()</span>
+<span id="cb27-216"><a href="#cb27-216" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb27-217"><a href="#cb27-217" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-218"><a href="#cb27-218" aria-hidden="true" tabindex="-1"></a>The Hopkins statistic measures the clustering tendency of a dataset. Our data scores about 0.78, which indicates a moderate clustering tendency and supports proceeding with clustering.</span>
+<span id="cb27-219"><a href="#cb27-219" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-220"><a href="#cb27-220" aria-hidden="true" tabindex="-1"></a><span class="fu"># Specification  </span></span>
+<span id="cb27-221"><a href="#cb27-221" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-222"><a href="#cb27-222" aria-hidden="true" tabindex="-1"></a>Define a model that fits clusters based on distances to a number of centres^<span class="co">[</span><span class="ot">Getting started with tidyclust ([tidyclust.tidymodels.org/articles/tidyclust.html#extract-results](https://tidyclust.tidymodels.org/articles/tidyclust.html#extract-results))</span><span class="co">]</span>.</span>
+<span id="cb27-223"><a href="#cb27-223" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-226"><a href="#cb27-226" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb27-227"><a href="#cb27-227" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-spec</span></span>
+<span id="cb27-228"><a href="#cb27-228" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: show</span></span>
+<span id="cb27-229"><a href="#cb27-229" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-230"><a href="#cb27-230" aria-hidden="true" tabindex="-1"></a>kmeans_spec <span class="ot">&lt;-</span> tidyclust<span class="sc">::</span><span class="fu">k_means</span>(<span class="at">num_clusters =</span> <span class="dv">6</span>, <span class="at">engine =</span> <span class="st">"stats"</span>)</span>
+<span id="cb27-231"><a href="#cb27-231" aria-hidden="true" tabindex="-1"></a>kmeans_spec</span>
+<span id="cb27-232"><a href="#cb27-232" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb27-233"><a href="#cb27-233" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-234"><a href="#cb27-234" aria-hidden="true" tabindex="-1"></a><span class="fu"># Workflow</span></span>
+<span id="cb27-235"><a href="#cb27-235" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-236"><a href="#cb27-236" aria-hidden="true" tabindex="-1"></a>Create a workflow to "bundle together our pre-processing, modelling, and post-processing requests^<span class="co">[</span><span class="ot">{workflows} R package ([workflows.tidymodels.org](https://workflows.tidymodels.org/))</span><span class="co">]</span>".</span>
+<span id="cb27-237"><a href="#cb27-237" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-240"><a href="#cb27-240" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb27-241"><a href="#cb27-241" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-wf</span></span>
+<span id="cb27-242"><a href="#cb27-242" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: show</span></span>
 <span id="cb27-243"><a href="#cb27-243" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-244"><a href="#cb27-244" aria-hidden="true" tabindex="-1"></a><span class="fu"># Specification  </span></span>
-<span id="cb27-245"><a href="#cb27-245" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-246"><a href="#cb27-246" aria-hidden="true" tabindex="-1"></a>Define a model that fits clusters based on distances to a number of centres^<span class="co">[</span><span class="ot">Getting started with tidyclust ([tidyclust.tidymodels.org/articles/tidyclust.html#extract-results](https://tidyclust.tidymodels.org/articles/tidyclust.html#extract-results))</span><span class="co">]</span>.</span>
+<span id="cb27-244"><a href="#cb27-244" aria-hidden="true" tabindex="-1"></a>kmeans_wf <span class="ot">&lt;-</span> workflows<span class="sc">::</span><span class="fu">workflow</span>(rec, kmeans_spec)</span>
+<span id="cb27-245"><a href="#cb27-245" aria-hidden="true" tabindex="-1"></a>kmeans_wf</span>
+<span id="cb27-246"><a href="#cb27-246" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 <span id="cb27-247"><a href="#cb27-247" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-250"><a href="#cb27-250" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
-<span id="cb27-251"><a href="#cb27-251" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-spec</span></span>
-<span id="cb27-252"><a href="#cb27-252" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: show</span></span>
-<span id="cb27-253"><a href="#cb27-253" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-254"><a href="#cb27-254" aria-hidden="true" tabindex="-1"></a>kmeans_spec <span class="ot">&lt;-</span> tidyclust<span class="sc">::</span><span class="fu">k_means</span>(<span class="at">num_clusters =</span> <span class="dv">6</span>, <span class="at">engine =</span> <span class="st">"stats"</span>)</span>
-<span id="cb27-255"><a href="#cb27-255" aria-hidden="true" tabindex="-1"></a>kmeans_spec</span>
-<span id="cb27-256"><a href="#cb27-256" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb27-257"><a href="#cb27-257" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-258"><a href="#cb27-258" aria-hidden="true" tabindex="-1"></a><span class="fu"># Workflow</span></span>
-<span id="cb27-259"><a href="#cb27-259" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-260"><a href="#cb27-260" aria-hidden="true" tabindex="-1"></a>Create a workflow to "bundle together our pre-processing, modelling, and post-processing requests^<span class="co">[</span><span class="ot">{workflows} R package ([workflows.tidymodels.org](https://workflows.tidymodels.org/))</span><span class="co">]</span>".</span>
-<span id="cb27-261"><a href="#cb27-261" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-264"><a href="#cb27-264" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
-<span id="cb27-265"><a href="#cb27-265" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-wf</span></span>
-<span id="cb27-266"><a href="#cb27-266" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: show</span></span>
-<span id="cb27-267"><a href="#cb27-267" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-268"><a href="#cb27-268" aria-hidden="true" tabindex="-1"></a>kmeans_wf <span class="ot">&lt;-</span> workflows<span class="sc">::</span><span class="fu">workflow</span>(rec, kmeans_spec)</span>
-<span id="cb27-269"><a href="#cb27-269" aria-hidden="true" tabindex="-1"></a>kmeans_wf</span>
-<span id="cb27-270"><a href="#cb27-270" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb27-271"><a href="#cb27-271" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-272"><a href="#cb27-272" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-273"><a href="#cb27-273" aria-hidden="true" tabindex="-1"></a><span class="fu"># Workflow fitted</span></span>
-<span id="cb27-274"><a href="#cb27-274" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-275"><a href="#cb27-275" aria-hidden="true" tabindex="-1"></a>Fit the workflow to the data. The recipe describes *how* to preprocess the data, but it doesn't contain any data. </span>
-<span id="cb27-276"><a href="#cb27-276" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-279"><a href="#cb27-279" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
-<span id="cb27-280"><a href="#cb27-280" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-fit</span></span>
-<span id="cb27-281"><a href="#cb27-281" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: show</span></span>
-<span id="cb27-282"><a href="#cb27-282" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-283"><a href="#cb27-283" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1234</span>)</span>
-<span id="cb27-284"><a href="#cb27-284" aria-hidden="true" tabindex="-1"></a>kmeans_fit <span class="ot">&lt;-</span> tidyclust<span class="sc">::</span><span class="fu">fit</span>(kmeans_wf, <span class="at">data =</span> df_cluster)</span>
-<span id="cb27-285"><a href="#cb27-285" aria-hidden="true" tabindex="-1"></a>kmeans_fit</span>
-<span id="cb27-286"><a href="#cb27-286" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb27-287"><a href="#cb27-287" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-288"><a href="#cb27-288" aria-hidden="true" tabindex="-1"></a><span class="fu"># Extract results</span></span>
-<span id="cb27-289"><a href="#cb27-289" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-292"><a href="#cb27-292" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
-<span id="cb27-293"><a href="#cb27-293" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-assignment</span></span>
+<span id="cb27-248"><a href="#cb27-248" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-249"><a href="#cb27-249" aria-hidden="true" tabindex="-1"></a><span class="fu"># Workflow fitted</span></span>
+<span id="cb27-250"><a href="#cb27-250" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-251"><a href="#cb27-251" aria-hidden="true" tabindex="-1"></a>Fit the workflow to the data. The recipe describes *how* to preprocess the data, but it doesn't contain any data. </span>
+<span id="cb27-252"><a href="#cb27-252" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-255"><a href="#cb27-255" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb27-256"><a href="#cb27-256" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-fit</span></span>
+<span id="cb27-257"><a href="#cb27-257" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: show</span></span>
+<span id="cb27-258"><a href="#cb27-258" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-259"><a href="#cb27-259" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1234</span>)</span>
+<span id="cb27-260"><a href="#cb27-260" aria-hidden="true" tabindex="-1"></a>kmeans_fit <span class="ot">&lt;-</span> tidyclust<span class="sc">::</span><span class="fu">fit</span>(kmeans_wf, <span class="at">data =</span> df_cluster)</span>
+<span id="cb27-261"><a href="#cb27-261" aria-hidden="true" tabindex="-1"></a>kmeans_fit</span>
+<span id="cb27-262"><a href="#cb27-262" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb27-263"><a href="#cb27-263" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-264"><a href="#cb27-264" aria-hidden="true" tabindex="-1"></a><span class="fu"># Extract results</span></span>
+<span id="cb27-265"><a href="#cb27-265" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-268"><a href="#cb27-268" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb27-269"><a href="#cb27-269" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-assignment</span></span>
+<span id="cb27-270"><a href="#cb27-270" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-271"><a href="#cb27-271" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">extract_cluster_assignment</span>(kmeans_fit)</span>
+<span id="cb27-272"><a href="#cb27-272" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb27-273"><a href="#cb27-273" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-276"><a href="#cb27-276" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb27-277"><a href="#cb27-277" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-centroids</span></span>
+<span id="cb27-278"><a href="#cb27-278" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-279"><a href="#cb27-279" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">extract_centroids</span>(kmeans_fit)</span>
+<span id="cb27-280"><a href="#cb27-280" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb27-281"><a href="#cb27-281" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-284"><a href="#cb27-284" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb27-285"><a href="#cb27-285" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-augment</span></span>
+<span id="cb27-286"><a href="#cb27-286" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-287"><a href="#cb27-287" aria-hidden="true" tabindex="-1"></a><span class="co"># Row order matches df_lsoa, so the LSOA ID stays alongside its cluster</span></span>
+<span id="cb27-288"><a href="#cb27-288" aria-hidden="true" tabindex="-1"></a>lsoa_clusters <span class="ot">&lt;-</span> df_cluster <span class="sc">|&gt;</span></span>
+<span id="cb27-289"><a href="#cb27-289" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(LSOA21CD) <span class="sc">|&gt;</span></span>
+<span id="cb27-290"><a href="#cb27-290" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">cluster =</span> tidyclust<span class="sc">::</span><span class="fu">extract_cluster_assignment</span>(kmeans_fit)<span class="sc">$</span>.cluster)</span>
+<span id="cb27-291"><a href="#cb27-291" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-292"><a href="#cb27-292" aria-hidden="true" tabindex="-1"></a>lsoa_clusters</span>
+<span id="cb27-293"><a href="#cb27-293" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 <span id="cb27-294"><a href="#cb27-294" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-295"><a href="#cb27-295" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">extract_cluster_assignment</span>(kmeans_fit)</span>
-<span id="cb27-296"><a href="#cb27-296" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb27-297"><a href="#cb27-297" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-300"><a href="#cb27-300" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
-<span id="cb27-301"><a href="#cb27-301" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-centroids</span></span>
-<span id="cb27-302"><a href="#cb27-302" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-303"><a href="#cb27-303" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">extract_centroids</span>(kmeans_fit)</span>
-<span id="cb27-304"><a href="#cb27-304" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb27-305"><a href="#cb27-305" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-308"><a href="#cb27-308" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
-<span id="cb27-309"><a href="#cb27-309" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: kmeans-augment</span></span>
-<span id="cb27-310"><a href="#cb27-310" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-311"><a href="#cb27-311" aria-hidden="true" tabindex="-1"></a><span class="co"># Row order matches df_lsoa, so the LSOA ID stays alongside its cluster</span></span>
-<span id="cb27-312"><a href="#cb27-312" aria-hidden="true" tabindex="-1"></a>lsoa_clusters <span class="ot">&lt;-</span> df_cluster <span class="sc">|&gt;</span></span>
-<span id="cb27-313"><a href="#cb27-313" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(LSOA21CD) <span class="sc">|&gt;</span></span>
-<span id="cb27-314"><a href="#cb27-314" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">cluster =</span> tidyclust<span class="sc">::</span><span class="fu">extract_cluster_assignment</span>(kmeans_fit)<span class="sc">$</span>.cluster)</span>
-<span id="cb27-315"><a href="#cb27-315" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-316"><a href="#cb27-316" aria-hidden="true" tabindex="-1"></a>lsoa_clusters</span>
-<span id="cb27-317"><a href="#cb27-317" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb27-318"><a href="#cb27-318" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-319"><a href="#cb27-319" aria-hidden="true" tabindex="-1"></a><span class="fu"># Evaluate</span></span>
-<span id="cb27-320"><a href="#cb27-320" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-321"><a href="#cb27-321" aria-hidden="true" tabindex="-1"></a>The fitted workflow keeps the trained model and the prepped recipe, but not the training rows. <span class="in">`kmeans_fit`</span> holds the k-means centres and cluster assignments, so it can label the data it was trained on, but it can't recompute distances from the original observations. The metrics we're going to use need those distances, so they need to take the data as an argument.</span>
-<span id="cb27-322"><a href="#cb27-322" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-325"><a href="#cb27-325" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
-<span id="cb27-326"><a href="#cb27-326" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: evaluate</span></span>
-<span id="cb27-327"><a href="#cb27-327" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-328"><a href="#cb27-328" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">sse_within_total</span>(kmeans_fit, df_cluster)</span>
-<span id="cb27-329"><a href="#cb27-329" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">sse_ratio</span>(kmeans_fit, df_cluster)</span>
-<span id="cb27-330"><a href="#cb27-330" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">silhouette_avg</span>(kmeans_fit, df_cluster)</span>
-<span id="cb27-331"><a href="#cb27-331" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb27-295"><a href="#cb27-295" aria-hidden="true" tabindex="-1"></a><span class="fu"># Evaluate</span></span>
+<span id="cb27-296"><a href="#cb27-296" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-297"><a href="#cb27-297" aria-hidden="true" tabindex="-1"></a>The fitted workflow keeps the trained model and the prepped recipe, but not the training rows. <span class="in">`kmeans_fit`</span> holds the k-means centres and cluster assignments, so it can label the data it was trained on, but it can't recompute distances from the original observations. The metrics we're going to use need those distances, so they need to take the data as an argument.</span>
+<span id="cb27-298"><a href="#cb27-298" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-301"><a href="#cb27-301" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb27-302"><a href="#cb27-302" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: evaluate</span></span>
+<span id="cb27-303"><a href="#cb27-303" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-304"><a href="#cb27-304" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">sse_within_total</span>(kmeans_fit, df_cluster)</span>
+<span id="cb27-305"><a href="#cb27-305" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">sse_ratio</span>(kmeans_fit, df_cluster)</span>
+<span id="cb27-306"><a href="#cb27-306" aria-hidden="true" tabindex="-1"></a>tidyclust<span class="sc">::</span><span class="fu">silhouette_avg</span>(kmeans_fit, df_cluster)</span>
+<span id="cb27-307"><a href="#cb27-307" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 </code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
 </div></div></div></div></div>
 </div> <!-- /content -->
