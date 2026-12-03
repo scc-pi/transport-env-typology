@@ -47,6 +47,7 @@ tar_source()
 
 # Objects needed from our {targets} pipeline
 tar_load(df_lsoa)
+tar_load(sf_lsoa)
 
 # ggplot theme
 set_theme(theme_minimal())
@@ -262,12 +263,12 @@ tidyclust::extract_centroids(kmeans_fit)
 ```{r}
 #| label: kmeans-augment
 
-# Row order matches df_lsoa, so the LSOA ID stays alongside its cluster
-lsoa_clusters <- df_cluster |>
+# Row order matches df_cluster, so the LSOA ID stays alongside its cluster
+df_ntet <- df_cluster |>
   select(LSOA21CD) |>
   mutate(cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster)
 
-lsoa_clusters
+df_ntet
 ```
 
 # Evaluate
@@ -281,4 +282,125 @@ tidyclust::sse_within_total(kmeans_fit, df_cluster)
 tidyclust::sse_ratio(kmeans_fit, df_cluster)
 tidyclust::silhouette_avg(kmeans_fit, df_cluster)
 ```
+
+# Output
+
+Instead of just using the default labels (e.g. "Cluster_3") we've defined some useful NTET names (e.g. "Rural"), plus a colour for each one. 
+
+```{r}
+#| label: tbl-ntet-lookup
+#| tbl-cap: "NTET lookup"
+
+# One row per cluster: default label, NTET name, and map colour
+df_ntet_lookup <- tribble(
+  ~cluster,    ~ntet_name,         ~colour,
+  "Cluster_1", "Suburbs",          "#ffd92f",
+  "Cluster_2", "Towns & villages", "#fc8d62",
+  "Cluster_3", "Rural",            "#4daf4a",
+  "Cluster_4", "Western suburbs",  "#8da0cb",
+  "Cluster_5", "Valleys",          "#e78ac3",
+  "Cluster_6", "Central",          "#895129"
+) |>
+  mutate(ntet_name = factor(ntet_name, levels = ntet_name)) 
+
+# Wrapper function for displaying NTET gt tables
+ntet_gt <- function(data) {
+  data |>
+    my_gt() |>
+    tab_style(
+      style = cell_text(align = "left"),
+      locations = cells_body(columns = ntet_name)
+    ) |>
+    text_transform(
+      locations = cells_body(columns = colour),
+      fn = function(x) {
+        map(
+          x,
+          ~ html(
+            paste0(
+              '<span style="display:inline-block;',
+              'width:18px; height:18px;',
+              'background-color:', .x, ';',
+              'border:1px solid #777;',
+              'border-radius:3px;',
+              'vertical-align:middle;',
+              'margin-right:8px;"></span>',
+              .x
+            )
+          )
+        )
+      }
+    )
+}
+
+df_ntet_lookup |>
+  ntet_gt()
+```
+
+```{r}
+#| label: tbl-clusters-sample
+#| tbl-cap: "NTET sample"
+
+# Attach the NTET names to each LSOA
+df_ntet <- df_ntet |>
+  left_join(
+    df_ntet_lookup |> select(cluster, ntet_name, colour), 
+    by = "cluster"
+  )
+
+df_ntet |>
+  head() |>
+  ntet_gt()
+```
+
+```{r}
+#| label: tbl-clusters-freq
+#| tbl-cap: "NTET frequency"
+
+df_ntet |>
+  count(cluster, ntet_name, colour) |>
+  ntet_gt()
+```
+
+```{r}
+#| label: fig-clusters
+#| fig-cap: Map of NTET clusters
+
+# Map NTET names to colours, in lookup order
+pal <- leaflet::colorFactor(
+  palette = df_ntet_lookup$colour,
+  levels = levels(df_ntet_lookup$ntet_name),
+  na.color = "#cccccc"
+)
+
+# Join our clustering results to neighbourhood boundaries
+sf_ntet <- sf_lsoa |>
+  st_transform(4326) |>
+  left_join(df_ntet, by = "LSOA21CD")
+
+# Calculate our map extent
+bb <- sf_ntet |>
+  st_bbox()
+
+# Display map
+make_basemap() |>
+  fitBounds(bb[["xmin"]], bb[["ymin"]], bb[["xmax"]], bb[["ymax"]]) |>
+  addPolygons(
+    data = sf_ntet,
+    fillColor = ~pal(ntet_name),
+    fillOpacity = 0.6,
+    color = "black",
+    weight = 0.5,
+    smoothFactor = 0.5
+  ) |>
+  addLegend(
+    position = "topright",
+    pal = pal,
+    values = sf_ntet$ntet_name,
+    opacity = 0.6,
+    title = NULL
+  )
+```
+
+
 
