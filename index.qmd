@@ -102,7 +102,7 @@ Exploration of our candidate variables for clustering.
 ### Clustering
 
 ::: {.card-text}
-Use of clustering algorithms,
+Use of clustering algorithms.
 :::
 
 ::: {.mt-auto}

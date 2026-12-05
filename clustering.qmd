@@ -183,6 +183,7 @@ The Hopkins statistic measures the clustering tendency of a dataset. Values near
 ```{r}
 #| label: tbl-hopkins
 #| tbl-cap: "Hopkins statistic"
+#| code-fold: show
 
 # Train & bake the recipe into preprocessed predictors as a matrix,
 # which is the format required by the hopkins() function
@@ -231,12 +232,15 @@ kmeans_wf
 
 We've treated the number of clusters (k) as a tuning parameter, and tested values from 2 to 10 on resamples. Resamples are different splits of our dataset, created by repeatedly dividing the observations. They let us test whether our clustering result is robust rather than dependent on one particular set of observations (Hennig, 2007). We used repeated V-fold cross-validation (5 folds, repeated 3 times), which gives 15 resamples. Each resample splits the LSOAs in two. The *analysis set* (about 80%) is used to train the recipe and fit k-means. The *assessment set* (the other 20%) isn't used for fitting, only for scoring the fitted model. This is like a train/test split repeated 15 times, with the *analysis set* as the training set and the *assessment set* as the test set. The difference is that we use the *assessment set* scores to choose k. We haven't kept a separate final test set, because clustering is unsupervised and we want to describe all the LSOAs, so the final model is fitted on all of them.
 
-We compared total within-cluster SSE (ref??) (lower is better and we're looking for an elbow) with average silhouette width (ref??) (higher is better). Scoring on the *assessment set* penalises solutions that only fit the particular LSOAs they were trained on.
+We compared total within-cluster SSE (Thorndike, 1953) with average silhouette width (Rousseeuw, 1987):   
 
+- SSE measures cluster compactness, with lower values indicating smaller distances between observations and their cluster centroids (we're looking for an elbow).
+- Silhouette width considers both within-cluster cohesion and between-cluster separation (higher is better).
 
 ```{r}
 #| label: fig-k-compare
-#| fig-cap: Total within-cluster SSE and average silhouette width by number of clusters (mean ± standard error across resamples)
+#| fig-cap: Total within-cluster SSE and average silhouette width by number of clusters 
+#| code-fold: show
 
 # V-fold cross-validation used as the resampling strategy
 # 15 resamples (folds) from 3 repeats of 5 roughly equal size splits of the data 
@@ -257,10 +261,17 @@ kmeans_tuned <- tidyclust::tune_cluster(
 # Visualise the metrics
 tune::collect_metrics(kmeans_tuned) |>
   mutate(
+    .metric = factor(.metric, levels = c("sse_within_total", "silhouette_avg")),
     .metric = recode(
       .metric,
-      sse_within_total = "Total within-cluster SSE (assessment set)",
-      silhouette_avg = "Average silhouette width (assessment set)"
+      sse_within_total = paste0(
+        "Total within-cluster SSE of assessment set\n",
+        "(lower is better and we’re looking for an elbow)"
+      ),
+      silhouette_avg = paste0(
+        "Average silhouette width of assessment set\n",
+        "(higher is better)"
+      )
     )
   ) |>
   ggplot(aes(num_clusters, mean)) +
@@ -273,13 +284,13 @@ tune::collect_metrics(kmeans_tuned) |>
   labs(x = "k", y = NULL)
 ```
 
-Silhouette widths are low at every k (about 0.09 to 0.20), so no value gives well-separated clusters. SSE falls steadily with no sharp elbow. It is on a smaller scale than the full-data SSE because each assessment set has only a fifth of the LSOAs, so only its shape is comparable. The dashed line marks k = 4, the value we go on to use. The evidence for it is modest but it is the best compromise:
+SSE falls steadily with no sharp elbow. Silhouette widths are low at every k (about 0.09 to 0.20), so no value gives well-separated clusters. It is on a smaller scale than the full-data SSE because each *assessment set* has only a fifth of the LSOAs, so only its shape is comparable. The dashed line marks k = 4, the value we go on to use. The evidence for it is modest but it is the best compromise:
 
 - k = 2 has the highest silhouette (about 0.20), with k = 3 and k = 4 effectively tied behind it (about 0.16, within the error bars). From k = 5 the silhouette falls steadily.
 - SSE flattens after k = 4.
 - k = 2 is too coarse to be useful for describing neighbourhood transport environments, and k = 3 and k = 4 can't be separated on the metrics.
 
-The last point is a judgement rather than a metric.
+The last point is a judgement rather than a metric.  
 
 # Fit
 
@@ -289,7 +300,16 @@ We've set `num_clusters` to our chosen value and fitted the `workflow` to all th
 #| label: kmeans-fit
 #| code-fold: show
 
-kmeans_final_wf <- tune::finalize_workflow(kmeans_wf, tibble(num_clusters = 4))
+# Works on Posit Cloud with {tune} 2.1.0 & {tidyclust} 0.3.2
+# kmeans_final_wf <- tune::finalize_workflow(kmeans_wf, tibble(num_clusters = 4))
+
+# Works on Reporting AVD with {tune} 1.30 & {tidyclust} 0.2.4
+# More recent versions built from source & 
+# unavailable because AVD doesn't include RTools
+kmeans_final_wf <- tidyclust::finalize_workflow_tidyclust(
+  kmeans_wf, 
+  tibble(num_clusters = 4)
+)
 
 set.seed(1234)
 kmeans_fit <- tidyclust::fit(kmeans_final_wf, data = df_cluster)
@@ -300,18 +320,21 @@ kmeans_fit
 
 ```{r}
 #| label: kmeans-assignment
+#| code-fold: show
 
 tidyclust::extract_cluster_assignment(kmeans_fit)
 ```
 
 ```{r}
 #| label: kmeans-centroids
+#| code-fold: show
 
 tidyclust::extract_centroids(kmeans_fit)
 ```
 
 ```{r}
 #| label: kmeans-augment
+#| code-fold: show
 
 # Row order matches df_cluster, so the LSOA ID stays alongside its cluster
 df_ntet <- df_cluster |>
@@ -327,6 +350,7 @@ The fitted workflow keeps the trained model and the prepped recipe, but not the 
 
 ```{r}
 #| label: evaluate
+#| code-fold: show
 
 tidyclust::sse_within_total(kmeans_fit, df_cluster)
 tidyclust::sse_ratio(kmeans_fit, df_cluster)
@@ -340,6 +364,7 @@ tidyclust::silhouette_avg(kmeans_fit, df_cluster)
 ```{r}
 #| label: fig-silhouette
 #| fig-cap: Silhouette width by LSOA
+#| code-fold: show
 
 sil <- tidyclust::silhouette(kmeans_fit, df_cluster)
 
@@ -361,6 +386,7 @@ A trained recipe still doesn't change any data. To actually preprocess the data 
 
 ```{r}
 #| label: bake
+#| code-fold: show
 
 # Train & bake the recipe
 df_cluster_baked <- rec |>
@@ -378,6 +404,7 @@ Projecting the standardised variables onto the first two principal components sh
 ```{r}
 #| label: fig-pca
 #| fig-cap: Clusters in principal component space
+#| code-fold: show
 
 pca <- prcomp(select(df_cluster_baked, -LSOA21CD))
 
@@ -393,6 +420,7 @@ A heatmap of the centroids shows what characterises each cluster. Centroids are 
 ```{r}
 #| label: fig-centroids
 #| fig-cap: Cluster centroids
+#| code-fold: show
 
 tidyclust::extract_centroids(kmeans_fit) |>
   pivot_longer(-.cluster, names_to = "variable", values_to = "centroid") |>
@@ -411,6 +439,7 @@ As an existing, openly available classification, the ONS Output Area Classificat
 ```{r}
 #| label: fig-oac-compare
 #| fig-cap: NTET clusters by OAC supergroup
+#| code-fold: show
 
 tar_load(file_oac)
 
@@ -449,6 +478,7 @@ df_vs_oac |>
 ```{r}
 #| label: tbl-oac-ari
 #| tbl-cap: "Adjusted Rand index against OAC supergroups"
+#| code-fold: show
 
 tibble(ARI = round(adjusted_rand(df_vs_oac$cluster, df_vs_oac$oac), 2)) |>
   my_gt()
@@ -469,6 +499,7 @@ For both we recorded average silhouette width and the ARI against the OAC superg
 #| label: fig-null-baselines
 #| fig-cap: Observed silhouette and ARI (dashed lines) against null baselines
 #| fig-height: 6
+#| code-fold: show
 
 n_sim <- 200
 
