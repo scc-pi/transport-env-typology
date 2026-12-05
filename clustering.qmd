@@ -178,14 +178,14 @@ rec
 
 # Clustering tendency
 
-The Hopkins statistic measures the clustering tendency of a dataset. Values near 0.5 are what we'd expect from data with no cluster structure, and values towards 1 indicate clusters. There isn't a Hopkins statistic in {tidymodels}, so we use the {hopkins} package, but we feed it the preprocessed data from our recipe. We train the `recipe` with `prep()`, and `bake()` returns the preprocessed predictors as a matrix. Selecting `all_predictors()` leaves out the `LSOA21CD` identifier because of its role in the `recipe`.
+The Hopkins statistic measures the clustering tendency of a dataset. Values near 0.5 are what we'd expect from data with no cluster structure, and values towards 1 indicate clusters. There isn't a Hopkins statistic in {tidymodels}, so we use the {hopkins} package, but we feed it the pre-processed data from our recipe. We train the `recipe` with `prep()`, and `bake()` returns the pre-processed predictors as a matrix. Selecting `all_predictors()` leaves out the `LSOA21CD` identifier because of its role in the `recipe`.
 
 ```{r}
 #| label: tbl-hopkins
 #| tbl-cap: "Hopkins statistic"
 #| code-fold: show
 
-# Train & bake the recipe into preprocessed predictors as a matrix,
+# Train & bake the recipe into pre-processed predictors as a matrix,
 # which is the format required by the hopkins() function
 mat_hopkins <- rec |>
   recipes::prep() |>
@@ -316,45 +316,22 @@ kmeans_fit <- tidyclust::fit(kmeans_final_wf, data = df_cluster)
 kmeans_fit
 ```
 
-# Extract results
-
-```{r}
-#| label: kmeans-assignment
-#| code-fold: show
-
-tidyclust::extract_cluster_assignment(kmeans_fit)
-```
-
-```{r}
-#| label: kmeans-centroids
-#| code-fold: show
-
-tidyclust::extract_centroids(kmeans_fit)
-```
-
-```{r}
-#| label: kmeans-augment
-#| code-fold: show
-
-# Row order matches df_cluster, so the LSOA ID stays alongside its cluster
-df_ntet <- df_cluster |>
-  select(LSOA21CD) |>
-  mutate(cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster)
-
-df_ntet
-```
-
 # Evaluate
 
-The fitted workflow keeps the trained model and the prepped recipe, but not the training rows. `kmeans_fit` holds the k-means centres and cluster assignments, so it can label the data it was trained on, but it can't recompute distances from the original observations. The metrics we're going to use need those distances, so they need to take the data as an argument.
+The fitted workflow keeps the trained k-means model, but not the training rows or a trained version of the recipe. `kmeans_fit` holds the k-means centroids and cluster assignments, so it can label the data it was trained on, but it can't recompute distances from the original observations. The metrics we're going to use need those distances, so they need to take the data as an argument.
 
 ```{r}
-#| label: evaluate
+#| label: tbl-evaluate
+#| tbl-cap: Cluster metrics
 #| code-fold: show
 
-tidyclust::sse_within_total(kmeans_fit, df_cluster)
-tidyclust::sse_ratio(kmeans_fit, df_cluster)
-tidyclust::silhouette_avg(kmeans_fit, df_cluster)
+# Metrics need training rows as they're not retained by fitted workflow
+bind_rows(
+  tidyclust::sse_within_total(kmeans_fit, df_cluster),
+  tidyclust::sse_ratio(kmeans_fit, df_cluster),
+  tidyclust::silhouette_avg(kmeans_fit, df_cluster)
+) |> 
+  my_gt()
 ```
 
 ## Silhouette plot
@@ -378,25 +355,6 @@ sil |>
   labs(x = "Silhouette width", y = NULL)
 ```
 
-## Preprocessed data
-
-The next plots and the null baselines need the preprocessed data itself. The fitted workflow applies the recipe internally, so we haven't needed to preprocess the data ourselves until now. To do it explicitly we train the recipe using `prep()`, so it learns what's needed from the data, such as the means and standard deviations for `step_normalize()` and the lambda for `step_YeoJohnson()`. 
-
-A trained recipe still doesn't change any data. To actually preprocess the data we use `bake()`, which applies the trained recipe to a data set. It transforms the data with the stored values and returns the result.
-
-```{r}
-#| label: bake
-#| code-fold: show
-
-# Train & bake the recipe
-df_cluster_baked <- rec |>
-  recipes::prep() |>
-  recipes::bake(new_data = NULL)
-
-df_cluster_baked |> 
-  glimpse()
-```
-
 ## Clusters in principal component space
 
 Projecting the standardised variables onto the first two principal components shows how the clusters sit relative to each other (ref??). A 2D projection can hide or exaggerate structure, so we need to treat it as indicative.
@@ -406,9 +364,17 @@ Projecting the standardised variables onto the first two principal components sh
 #| fig-cap: Clusters in principal component space
 #| code-fold: show
 
-pca <- prcomp(select(df_cluster_baked, -LSOA21CD))
+# Pre-process (prep & train recipe)
+df_baked <- rec |>
+  recipes::prep() |>
+  recipes::bake(new_data = NULL)
 
-bind_cols(as_tibble(pca$x[, 1:2]), cluster = df_ntet$cluster) |>
+pca <- prcomp(select(df_baked, -LSOA21CD))
+
+bind_cols(
+  as_tibble(pca$x[, 1:2]),
+  cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster
+) |>
   ggplot(aes(PC1, PC2, colour = cluster)) +
   geom_point(alpha = 0.7)
 ```
@@ -419,7 +385,7 @@ A heatmap of the centroids shows what characterises each cluster. Centroids are 
 
 ```{r}
 #| label: fig-centroids
-#| fig-cap: Cluster centroids
+#| fig-cap: Cluster profiles heatmap
 #| code-fold: show
 
 tidyclust::extract_centroids(kmeans_fit) |>
@@ -427,14 +393,39 @@ tidyclust::extract_centroids(kmeans_fit) |>
   ggplot(aes(.cluster, variable, fill = centroid)) +
   geom_tile() +
   scale_fill_gradient2(low = "#2166ac", mid = "white", high = "#b2182b") +
-  labs(x = NULL, y = NULL, fill = "Centroid\n(z-score)")
+  labs(
+    subtitle = paste0(
+      "<span style='color:red'>red</span> ",
+      "means a cluster is above average on that variable and<br>",
+      "<span style='color:blue'>blue</span> means below"
+    ),
+    x = NULL, y = NULL, fill = "Centroid\n(z-score)"
+  ) +
+  # Needed for the coloured words in the subtitle
+  theme(plot.subtitle = ggtext::element_markdown())
 ```
 
 There is a dense, central group (high population, road and junction density, high no-car share, close to the centre), a rural or outer group (far from the centre, low density, higher speeds), a more deprived group (higher unemployment and no-car share, low IMD decile) and a relatively affluent, car-owning suburban group. The differences between clusters are moderate apart from the central group, which fits the low silhouette widths.
 
+## Neighbourhood labels
+
+We need the LSOA IDs for subsequent comparisons.  
+
+```{r}
+#| label: kmeans-augment
+#| code-fold: show
+
+# Row order matches df_cluster, so the LSOA ID stays alongside its cluster
+df_ntet <- df_cluster |>
+  select(LSOA21CD) |>
+  mutate(cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster)
+
+df_ntet
+```
+
 ## Comparison with OAC
 
-As an existing, openly available classification, the ONS Output Area Classification ([OAC page](oac.qmd)) gives us something to compare against. We cross-tabulate our clusters against the eight OAC supergroups and summarise agreement with the adjusted Rand index (ARI). An ARI of 1 means identical groupings and around 0 is what you'd expect from random assignment.
+As an existing, openly available classification, the ONS Output Area Classification ([OAC page](oac.qmd)) gives us something to compare against. We cross-tabulated our clusters against the 8 OAC supergroups and summarised agreement with the adjusted Rand index (ARI). An ARI of 1 means identical groupings and around 0 is what you'd expect from random assignment (ref??).
 
 ```{r}
 #| label: fig-oac-compare
@@ -503,17 +494,19 @@ For both we recorded average silhouette width and the ARI against the OAC superg
 
 n_sim <- 200
 
-# Distances between LSOAs in the standardised data, for the random assignment silhouettes
-d_baked <- df_cluster_baked |>
+# Distances between LSOAs in the standardised data, 
+# for the random assignment silhouettes
+dist_baked <- df_baked |>
   select(-LSOA21CD) |>
   dist()
 
 set.seed(3918)
-
 null_random <- map(seq_len(n_sim), \(i) {
   labels <- sample(df_ntet$cluster)
   tibble(
-    sil = mean(cluster::silhouette(as.integer(labels), d_baked)[, "sil_width"]),
+    sil = mean(
+      cluster::silhouette(as.integer(labels), dist_baked)[, "sil_width"]
+    ),
     ari = adjusted_rand(labels, df_vs_oac$oac)
   )
 }) |>
