@@ -115,41 +115,49 @@ We're using the {tidymodels}^[{tidymodels} R packages ([www.tidymodels.org](http
 %%| label: fig-overview
 %%| echo: true
 %%| code-fold: true
-%%| fig-cap: Code overview
+%%| fig-cap: Overview of our tidymodels code 
 
 flowchart TD
     df["<b>data</b><br/>df_cluster"]
     rec["<b>recipe</b><br/>rec"]
-    spec["<b>specification</b><br/>kmeans_spec"]
+    hop["<b>clustering tendency</b><br/>hopkins()"]
+    spec["<b>specification</b><br/>kmeans_spec (num_clusters = tune())"]
     wf["<b>workflow</b><br/>kmeans_wf"]
+    folds["<b>resamples</b><br/>vfold_cv()"]
+    tune["<b>tune k</b><br/>tune_cluster()"]
+    final["<b>finalised workflow</b><br/>finalize_workflow(k = 4)"]
     fit["<b>fitted workflow</b><br/>kmeans_fit"]
     aug["<b>augment</b><br/>extract_cluster_assignment()"]
     cent["<b>extract results</b><br/>extract_centroids()"]
-    eval["<b>evaluate</b><br/>sse_within_total(), sse_ratio(), silhouette_avg()"]
+    eval["<b>evaluate</b><br/>metrics, silhouette, PCA, centroids,<br/>OAC comparison, null baselines"]
     clust["<b>clusters</b><br/>LSOA21CD + cluster"]
-    
+
+    df --> hop
+    rec --> hop
     rec --> wf
     spec --> wf
-
+    df --> folds
+    folds --> tune
+    wf --> tune
+    tune -->|chosen k| final
+    wf --> final
     df --> fit
-    wf --> fit
-
+    final --> fit
     fit --> aug
     fit --> cent
     fit --> eval
     df --> eval
-    
     df --> clust
     aug --> clust
 ```
 
 # Recipe
 
-Our recipe^[{recipes} R package ([recipes.tidymodels.org](https://recipes.tidymodels.org/))] defines how we're preprocessing our data. More specifically it:  
+Our recipe^[{recipes} R package ([recipes.tidymodels.org](https://recipes.tidymodels.org/))] defines how we're preprocessing our data. More specifically it defines:  
 
-1. Marks `LSOA21CD` as an identifier, so it's kept with the data but excluded from predictors.  
-1. Transforms skewed variables e.g. `a_road_density_km_per_km2`.  
-1. Standardises our numeric predictors.  
+1. `LSOA21CD` as an identifier, so it's kept with the data but excluded from predictors.  
+1. Transformations of skewed variables e.g. `a_road_density_km_per_km2`.  
+1. Standardisation of our numeric predictors.  
 
 ```{r}
 #| label: recipe
@@ -168,37 +176,26 @@ rec <- recipes::recipe(~ ., data = df_cluster) |>
 rec
 ```
 
-# Train & bake
+# Clustering tendency
 
-The recipe is only a specification. We need to train the recipe using `prep()`, so it learns what's needed from the data, such as the means and standard deviations for `step_normalize()` and the lambda for `step_YeoJohnson()`. 
-
-A trained recipe still doesn't change any data. To do actually preprocess the data we use `bake()`, which applies the trained recipe to a data set. It transforms the data with the stored values and returns the result.
-
-```{r}
-#| label: bake
-
-# Train & bake the recipe
-df_cluster_baked <- rec |>
-  recipes::prep() |>
-  recipes::bake(new_data = NULL)
-
-df_cluster_baked |> 
-  glimpse()
-```
-
-# Clustering tendancy
+The Hopkins statistic measures the clustering tendency of a dataset. Values near 0.5 are what we'd expect from data with no cluster structure, and values towards 1 indicate clusters. There isn't a Hopkins statistic in {tidymodels}, so we use the {hopkins} package, but we feed it the preprocessed data from our recipe. We train the `recipe` with `prep()`, and `bake()` returns the preprocessed predictors as a matrix. Selecting `all_predictors()` leaves out the `LSOA21CD` identifier because of its role in the `recipe`.
 
 ```{r}
 #| label: tbl-hopkins
 #| tbl-cap: "Hopkins statistic"
 
-# Hopkins needs numeric columns only, so drop the LSOA ID (primary key)
-mat_hopkins <- df_cluster_baked |>
-  select(-LSOA21CD) |>
-  as.matrix()
+# Train & bake the recipe into preprocessed predictors as a matrix,
+# which is the format required by the hopkins() function
+mat_hopkins <- rec |>
+  recipes::prep() |>
+  recipes::bake(
+    new_data = NULL, 
+    recipes::all_predictors(), #leaves out LSOA21CD
+    composition = "matrix"
+  )
 
-# d = 1 because the default (d = ncol(X)) raises distances to the power of the
-# number of variables (13), which saturates near 1 even for random data
+# There isn't a Hopkins statistic in {tidymodels}, 
+# so we've used the {hopkins} package
 set.seed(7415)
 hopkins_stat <- hopkins::hopkins(mat_hopkins, m = 30, d = 1)
 
@@ -206,23 +203,21 @@ tibble(`Hopkins statistic` = round(hopkins_stat, 2)) |>
   my_gt()
 ```
 
-The Hopkins statistic measures the clustering tendency of a dataset. Our data scores about 0.78, which indicates a moderate clustering tendency and supports proceeding with clustering.
+Our data scores about 0.78, which indicates a moderate clustering tendency and supports proceeding with clustering. The statistic is based on 30 randomly sampled points, so it varies slightly with the random seed, and it doesn't tell us how many clusters there are or how well separated they are.
 
-# Specification  
+# Workflow  
 
-Define a model that fits clusters based on distances to a number of centres^[Getting started with tidyclust ([tidyclust.tidymodels.org/articles/tidyclust.html#extract-results](https://tidyclust.tidymodels.org/articles/tidyclust.html#extract-results))].
+We defined a model specification that groups observations according to their distance from cluster centroids^[Getting started with tidyclust ([tidyclust.tidymodels.org/articles/tidyclust.html#extract-results](https://tidyclust.tidymodels.org/articles/tidyclust.html#extract-results))]. As k-means requires the number of clusters (k) to be specified in advance, we marked `num_clusters` with `tune()` so that an appropriate value could be selected later .
 
 ```{r}
 #| label: kmeans-spec
 #| code-fold: show
 
-kmeans_spec <- tidyclust::k_means(num_clusters = 6, engine = "stats")
+kmeans_spec <- tidyclust::k_means(num_clusters = tune(), engine = "stats")
 kmeans_spec
 ```
 
-# Workflow
-
-Create a workflow to "bundle together our pre-processing, modelling, and post-processing requests^[{workflows} R package ([workflows.tidymodels.org](https://workflows.tidymodels.org/))]".
+Then we create a `workflow` to "bundle together our pre-processing, modelling, and post-processing requests^[{workflows} R package ([workflows.tidymodels.org](https://workflows.tidymodels.org/))]".
 
 ```{r}
 #| label: kmeans-wf
@@ -232,17 +227,72 @@ kmeans_wf <- workflows::workflow(rec, kmeans_spec)
 kmeans_wf
 ```
 
+# Number of clusters
 
-# Workflow fitted
+We've treated the number of clusters (k) as a tuning parameter, and tested values from 2 to 10 on resamples. Resamples are different splits of our dataset, created by repeatedly dividing the observations. They let us test whether our clustering result is robust rather than dependent on one particular set of observations (Hennig, 2007). We used repeated V-fold cross-validation (5 folds, repeated 3 times), which gives 15 resamples. Each resample splits the LSOAs in two. The *analysis set* (about 80%) is used to train the recipe and fit k-means. The *assessment set* (the other 20%) isn't used for fitting, only for scoring the fitted model. This is like a train/test split repeated 15 times, with the *analysis set* as the training set and the *assessment set* as the test set. The difference is that we use the *assessment set* scores to choose k. We haven't kept a separate final test set, because clustering is unsupervised and we want to describe all the LSOAs, so the final model is fitted on all of them.
 
-Fit the workflow to the data. The recipe describes *how* to preprocess the data, but it doesn't contain any data. 
+We compared total within-cluster SSE (ref??) (lower is better and we're looking for an elbow) with average silhouette width (ref??) (higher is better). Scoring on the *assessment set* penalises solutions that only fit the particular LSOAs they were trained on.
+
+
+```{r}
+#| label: fig-k-compare
+#| fig-cap: Total within-cluster SSE and average silhouette width by number of clusters (mean ± standard error across resamples)
+
+# V-fold cross-validation used as the resampling strategy
+# 15 resamples (folds) from 3 repeats of 5 roughly equal size splits of the data 
+set.seed(5127)
+folds <- rsample::vfold_cv(df_cluster, v = 5, repeats = 3)
+
+# Collect performance metrics for different values of k across data resamples
+kmeans_tuned <- tidyclust::tune_cluster(
+  kmeans_wf, #workflow whose `num_clusters` is the `tune()` placeholder
+  resamples = folds, #15 resamples from the V-fold cross-validation
+  grid = tibble(num_clusters = 2:10), #k values tested
+  metrics = tidyclust::cluster_metric_set(
+    tidyclust::sse_within_total,
+    tidyclust::silhouette_avg
+  )
+)
+
+# Visualise the metrics
+tune::collect_metrics(kmeans_tuned) |>
+  mutate(
+    .metric = recode(
+      .metric,
+      sse_within_total = "Total within-cluster SSE (assessment set)",
+      silhouette_avg = "Average silhouette width (assessment set)"
+    )
+  ) |>
+  ggplot(aes(num_clusters, mean)) +
+  geom_line() +
+  geom_point() +
+  geom_errorbar(aes(ymin = mean - std_err, ymax = mean + std_err), width = 0.2) +
+  geom_vline(xintercept = 4, linetype = "dashed") +
+  scale_x_continuous(breaks = 2:10) +
+  facet_wrap(~.metric, scales = "free_y", ncol = 1) +
+  labs(x = "k", y = NULL)
+```
+
+Silhouette widths are low at every k (about 0.09 to 0.20), so no value gives well-separated clusters. SSE falls steadily with no sharp elbow. It is on a smaller scale than the full-data SSE because each assessment set has only a fifth of the LSOAs, so only its shape is comparable. The dashed line marks k = 4, the value we go on to use. The evidence for it is modest but it is the best compromise:
+
+- k = 2 has the highest silhouette (about 0.20), with k = 3 and k = 4 effectively tied behind it (about 0.16, within the error bars). From k = 5 the silhouette falls steadily.
+- SSE flattens after k = 4.
+- k = 2 is too coarse to be useful for describing neighbourhood transport environments, and k = 3 and k = 4 can't be separated on the metrics.
+
+The last point is a judgement rather than a metric.
+
+# Fit
+
+We've set `num_clusters` to our chosen value and fitted the `workflow` to all the data. The `recipe` describes *how* to preprocess the data, but it doesn't contain any data. 
 
 ```{r}
 #| label: kmeans-fit
 #| code-fold: show
 
+kmeans_final_wf <- tune::finalize_workflow(kmeans_wf, tibble(num_clusters = 4))
+
 set.seed(1234)
-kmeans_fit <- tidyclust::fit(kmeans_wf, data = df_cluster)
+kmeans_fit <- tidyclust::fit(kmeans_final_wf, data = df_cluster)
 kmeans_fit
 ```
 
@@ -283,23 +333,242 @@ tidyclust::sse_ratio(kmeans_fit, df_cluster)
 tidyclust::silhouette_avg(kmeans_fit, df_cluster)
 ```
 
+## Silhouette plot
+
+`silhouette()` returns a width for each LSOA, comparing how close it is to its own cluster with its nearest neighbouring cluster (ref??). Values near 1 indicate a good fit, and values below 0 suggest the LSOA may sit closer to another cluster. The dashed line is the average.
+
+```{r}
+#| label: fig-silhouette
+#| fig-cap: Silhouette width by LSOA
+
+sil <- tidyclust::silhouette(kmeans_fit, df_cluster)
+
+sil |>
+  arrange(cluster, desc(sil_width)) |>
+  mutate(i = row_number()) |>
+  ggplot(aes(sil_width, i, fill = cluster)) +
+  geom_col(width = 1, orientation = "y") +
+  geom_vline(xintercept = mean(sil$sil_width), linetype = "dashed") +
+  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank()) +
+  labs(x = "Silhouette width", y = NULL)
+```
+
+## Preprocessed data
+
+The next plots and the null baselines need the preprocessed data itself. The fitted workflow applies the recipe internally, so we haven't needed to preprocess the data ourselves until now. To do it explicitly we train the recipe using `prep()`, so it learns what's needed from the data, such as the means and standard deviations for `step_normalize()` and the lambda for `step_YeoJohnson()`. 
+
+A trained recipe still doesn't change any data. To actually preprocess the data we use `bake()`, which applies the trained recipe to a data set. It transforms the data with the stored values and returns the result.
+
+```{r}
+#| label: bake
+
+# Train & bake the recipe
+df_cluster_baked <- rec |>
+  recipes::prep() |>
+  recipes::bake(new_data = NULL)
+
+df_cluster_baked |> 
+  glimpse()
+```
+
+## Clusters in principal component space
+
+Projecting the standardised variables onto the first two principal components shows how the clusters sit relative to each other (ref??). A 2D projection can hide or exaggerate structure, so we need to treat it as indicative.
+
+```{r}
+#| label: fig-pca
+#| fig-cap: Clusters in principal component space
+
+pca <- prcomp(select(df_cluster_baked, -LSOA21CD))
+
+bind_cols(as_tibble(pca$x[, 1:2]), cluster = df_ntet$cluster) |>
+  ggplot(aes(PC1, PC2, colour = cluster)) +
+  geom_point(alpha = 0.7)
+```
+
+## Cluster profiles
+
+A heatmap of the centroids shows what characterises each cluster. Centroids are in standardised units (z-scores), so red means a cluster is above average on that variable and blue means below. 
+
+```{r}
+#| label: fig-centroids
+#| fig-cap: Cluster centroids
+
+tidyclust::extract_centroids(kmeans_fit) |>
+  pivot_longer(-.cluster, names_to = "variable", values_to = "centroid") |>
+  ggplot(aes(.cluster, variable, fill = centroid)) +
+  geom_tile() +
+  scale_fill_gradient2(low = "#2166ac", mid = "white", high = "#b2182b") +
+  labs(x = NULL, y = NULL, fill = "Centroid\n(z-score)")
+```
+
+There is a dense, central group (high population, road and junction density, high no-car share, close to the centre), a rural or outer group (far from the centre, low density, higher speeds), a more deprived group (higher unemployment and no-car share, low IMD decile) and a relatively affluent, car-owning suburban group. The differences between clusters are moderate apart from the central group, which fits the low silhouette widths.
+
+## Comparison with OAC
+
+As an existing, openly available classification, the ONS Output Area Classification ([OAC page](oac.qmd)) gives us something to compare against. We cross-tabulate our clusters against the eight OAC supergroups and summarise agreement with the adjusted Rand index (ARI). An ARI of 1 means identical groupings and around 0 is what you'd expect from random assignment.
+
+```{r}
+#| label: fig-oac-compare
+#| fig-cap: NTET clusters by OAC supergroup
+
+tar_load(file_oac)
+
+# Adjusted Rand index from the contingency table of two classifications
+adjusted_rand <- function(a, b) {
+  tab <- table(a, b)
+  pairs <- \(x) x * (x - 1) / 2
+  sum_cells <- sum(pairs(tab))
+  sum_rows <- sum(pairs(rowSums(tab)))
+  sum_cols <- sum(pairs(colSums(tab)))
+  expected <- sum_rows * sum_cols / pairs(sum(tab))
+  (sum_cells - expected) / ((sum_rows + sum_cols) / 2 - expected)
+}
+
+df_vs_oac <- df_ntet |>
+  left_join(
+    read_csv(file_oac, show_col_types = FALSE) |>
+      transmute(LSOA21CD = geography_code, oac = factor(Supergroup)),
+    by = "LSOA21CD"
+  )
+
+df_vs_oac |>
+  count(cluster, oac) |>
+  mutate(pct = n / sum(n), .by = cluster) |>
+  ggplot(aes(oac, cluster, fill = pct)) +
+  geom_tile() +
+  geom_text(aes(label = n)) +
+  scale_fill_gradient(
+    low = "white", 
+    high = "#b2182b", 
+    labels = scales::percent
+  ) +
+  labs(x = "OAC supergroup", y = NULL, fill = "% of cluster")
+```
+
+```{r}
+#| label: tbl-oac-ari
+#| tbl-cap: "Adjusted Rand index against OAC supergroups"
+
+tibble(ARI = round(adjusted_rand(df_vs_oac$cluster, df_vs_oac$oac), 2)) |>
+  my_gt()
+```
+
+Agreement with OAC is low (ARI of about 0.17). That is expected, because OAC is built from demographic variables and NTET from transport and built-environment ones, so the two aren't trying to recover the same groups. There is some correspondence at the extremes, the central cluster contains nearly all of OAC supergroup 3 (Multicultural and Educated Urbanites), and the rural cluster maps mainly to supergroups 1 and 2 (Retired Professionals, and Suburbanites and Peri-Urbanites). The more urban clusters mix several supergroups, including 4, 6 and 7, so NTET adds information that OAC doesn't capture rather than reproducing it. ARI measures similarity rather than quality, so a low value doesn't show NTET is better or worse than OAC.
+
+## Null baselines
+
+Silhouette and ARI values of about 0.18 are low in absolute terms, so we need to know what a clustering of data with no structure would score. We simulate two null baselines, 200 times each:
+
+- **Permuted data** - each variable is shuffled independently, which keeps its distribution but destroys the relationships between variables. We then run the same recipe and k-means (k = 4) on the shuffled data.
+- **Random assignment** - the real cluster labels are shuffled across the LSOAs, which keeps the cluster sizes but removes any link between a cluster and its LSOAs' characteristics.
+
+For both we recorded average silhouette width and the ARI against the OAC supergroups. The silhouette for random assignment is calculated on the real standardised data.
+
+```{r}
+#| label: fig-null-baselines
+#| fig-cap: Observed silhouette and ARI (dashed lines) against null baselines
+#| fig-height: 6
+
+n_sim <- 200
+
+# Distances between LSOAs in the standardised data, for the random assignment silhouettes
+d_baked <- df_cluster_baked |>
+  select(-LSOA21CD) |>
+  dist()
+
+set.seed(3918)
+
+null_random <- map(seq_len(n_sim), \(i) {
+  labels <- sample(df_ntet$cluster)
+  tibble(
+    sil = mean(cluster::silhouette(as.integer(labels), d_baked)[, "sil_width"]),
+    ari = adjusted_rand(labels, df_vs_oac$oac)
+  )
+}) |>
+  list_rbind() |>
+  mutate(null = "Random assignment")
+
+null_permuted <- map(seq_len(n_sim), \(i) {
+  df_perm <- df_cluster |>
+    mutate(across(-LSOA21CD, sample))
+  fit_perm <- tidyclust::fit(kmeans_final_wf, data = df_perm)
+  tibble(
+    sil = tidyclust::silhouette_avg(fit_perm, df_perm)$.estimate,
+    ari = adjusted_rand(
+      tidyclust::extract_cluster_assignment(fit_perm)$.cluster,
+      df_vs_oac$oac
+    )
+  )
+}) |>
+  list_rbind() |>
+  mutate(null = "Permuted data")
+
+df_null <- bind_rows(null_random, null_permuted)
+
+df_observed <- tibble(
+  metric = c("Average silhouette width", "ARI vs OAC"),
+  value = c(
+    tidyclust::silhouette_avg(kmeans_fit, df_cluster)$.estimate,
+    adjusted_rand(df_vs_oac$cluster, df_vs_oac$oac)
+  )
+)
+
+df_null |>
+  pivot_longer(c(sil, ari), names_to = "metric", values_to = "value") |>
+  mutate(
+    metric = recode(
+      metric, 
+      sil = "Average silhouette width", 
+      ari = "ARI vs OAC"
+    )
+  ) |>
+  ggplot(aes(value)) +
+  geom_histogram(bins = 30) +
+  geom_vline(data = df_observed, aes(xintercept = value), linetype = "dashed") +
+  facet_grid(null ~ metric, scales = "free_x") +
+  labs(x = NULL, y = "Simulations")
+```
+
+```{r}
+#| label: tbl-null-baselines
+#| tbl-cap: "Observed metrics and the maximum across 200 simulations for each null baseline"
+
+df_null |>
+  summarise(Silhouette = max(sil), `ARI vs OAC` = max(ari), .by = null) |>
+  bind_rows(
+    tibble(
+      null = "Observed (k = 4)",
+      Silhouette = df_observed$value[1],
+      `ARI vs OAC` = df_observed$value[2]
+    )
+  ) |>
+  rename(Baseline = null) |>
+  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
+  my_gt()
+```
+
+The observed clustering beats both baselines on both measures, by a clear margin. Its silhouette (about 0.18) is more than double the best of the 200 permuted-data runs (about 0.09), and random assignment gives negative silhouettes. The observed ARI against OAC (about 0.17) is far above the null range (around 0, at most about 0.02). So although the silhouette is low in absolute terms, the clusters reflect real structure in the data rather than something k-means would find in any data with the same distributions. Permuting variables independently is a fairly weak null, because it removes all correlation between variables, so this shows the data is not unstructured rather than that k = 4 is the right model. The ARI baselines are near 0 by construction, so they mainly confirm that the ARI calculation behaves as expected.
+
 # Output
 
-Instead of just using the default labels (e.g. "Cluster_3") we've defined some useful NTET names (e.g. "Rural"), plus a colour for each one. 
+Instead of just using the default labels (e.g. "Cluster_3") we've defined some useful NTET names (e.g. "Rural"), plus a colour for each one.
 
 ```{r}
 #| label: tbl-ntet-lookup
-#| tbl-cap: "NTET lookup"
+#| tbl-cap: "NTET types lookup"
 
 # One row per cluster: default label, NTET name, and map colour
 df_ntet_lookup <- tribble(
-  ~cluster,    ~ntet_name,         ~colour,
-  "Cluster_1", "Suburbs",          "#ffd92f",
-  "Cluster_2", "Towns & villages", "#fc8d62",
-  "Cluster_3", "Rural",            "#4daf4a",
-  "Cluster_4", "Western suburbs",  "#8da0cb",
-  "Cluster_5", "Valleys",          "#e78ac3",
-  "Cluster_6", "Central",          "#895129"
+  ~cluster,    ~ntet_name,         ~colour,     ~ntet_desc,
+  "Cluster_1", "Suburbs",          "#ffd92f", 
+    "Higher unemployment and no-car share, low IMD decile.",
+  "Cluster_2", "Rural",            "#4daf4a", 
+    "Far from the centre, low density, higher speeds.",
+  "Cluster_3", "Affluent suburbs",  "#8da0cb", 
+    "Relatively affluent, car-owning suburban group,",
+  "Cluster_4", "Central",          "#895129", 
+    "High population, road and junction density, high no-car share, close to the centre."
 ) |>
   mutate(ntet_name = factor(ntet_name, levels = ntet_name)) 
 
@@ -334,6 +603,7 @@ ntet_gt <- function(data) {
 }
 
 df_ntet_lookup |>
+  relocate(colour) |> 
   ntet_gt()
 ```
 
@@ -343,22 +613,22 @@ df_ntet_lookup |>
 
 # Attach the NTET names to each LSOA
 df_ntet <- df_ntet |>
-  left_join(
-    df_ntet_lookup |> select(cluster, ntet_name, colour), 
-    by = "cluster"
-  )
+  left_join(df_ntet_lookup, by = "cluster")
 
 df_ntet |>
   head() |>
+  relocate(colour, .after = LSOA21CD) |> 
   ntet_gt()
 ```
 
 ```{r}
 #| label: tbl-clusters-freq
-#| tbl-cap: "NTET frequency"
+#| tbl-cap: "NTET types frequency"
+#| column: page-right
 
 df_ntet |>
-  count(cluster, ntet_name, colour) |>
+  count(cluster, ntet_name, colour, ntet_desc ) |>
+  relocate(n, colour) |> 
   ntet_gt()
 ```
 
@@ -401,6 +671,3 @@ make_basemap() |>
     title = NULL
   )
 ```
-
-
-
