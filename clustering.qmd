@@ -294,7 +294,7 @@ The last point is a judgement rather than a metric.
 
 # Fit
 
-We've set `num_clusters` to our chosen value and fitted the `workflow` to all the data. The `recipe` describes *how* to preprocess the data, but it doesn't contain any data. 
+We've set `num_clusters` to our chosen value and fitted the `workflow` to all the data. 
 
 ```{r}
 #| label: kmeans-fit
