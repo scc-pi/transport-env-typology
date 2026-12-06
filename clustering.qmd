@@ -12,7 +12,7 @@ format:
     code-fold: true
     toc: true
     toc-depth: 5
-    toc-expand: 1
+    toc-expand: 2
     number-sections: true
     fig-cap-location: top
     fig-align: left
@@ -26,7 +26,9 @@ execute:
   cache: false
 ---
 
-# Data
+# Introduction 
+
+## Data
 
 ```{r setup}
 
@@ -107,7 +109,7 @@ df_cluster |>
 ```
 Data frame `df_cluster` has `r ncol(df_cluster) - 1` variables for clustering, plus the primary key `LSOA21CD`.  
 
-# Tidymodels
+## Tidymodels
 
 We're using the {tidymodels}^[{tidymodels} R packages ([www.tidymodels.org](https://www.tidymodels.org/))] framework, a collection of R packages for machine learning. In particular, we're using the {tidyclust}^[{tidyclust} R package ([tidyclust.tidymodels.org](https://tidyclust.tidymodels.org/index.html))] R package, which is effectively a clustering specific replacement for the {tidymodels} package {parsnip}^[{parsnip} R package ([parsnip.tidymodels.org](https://parsnip.tidymodels.org/))].
 
@@ -150,8 +152,9 @@ flowchart TD
     df --> clust
     aug --> clust
 ```
+# Number of clusters
 
-# Recipe
+## Recipe
 
 Our recipe^[{recipes} R package ([recipes.tidymodels.org](https://recipes.tidymodels.org/))] defines how we're preprocessing our data. More specifically it defines:  
 
@@ -176,7 +179,7 @@ rec <- recipes::recipe(~ ., data = df_cluster) |>
 rec
 ```
 
-# Clustering tendency
+## Clustering tendency
 
 The Hopkins statistic measures the clustering tendency of a dataset. Values near 0.5 are what we'd expect from data with no cluster structure, and values towards 1 indicate clusters. There isn't a Hopkins statistic in {tidymodels}, so we use the {hopkins} package, but we feed it the pre-processed data from our recipe. We train the `recipe` with `prep()`, and `bake()` returns the pre-processed predictors as a matrix. Selecting `all_predictors()` leaves out the `LSOA21CD` identifier because of its role in the `recipe`.
 
@@ -206,7 +209,7 @@ tibble(`Hopkins statistic` = round(hopkins_stat, 2)) |>
 
 Our data scores about 0.78, which indicates a moderate clustering tendency and supports proceeding with clustering. The statistic is based on 30 randomly sampled points, so it varies slightly with the random seed, and it doesn't tell us how many clusters there are or how well separated they are.
 
-# Workflow  
+## Workflow  
 
 We defined a model specification that groups observations according to their distance from cluster centroids^[Getting started with tidyclust ([tidyclust.tidymodels.org/articles/tidyclust.html#extract-results](https://tidyclust.tidymodels.org/articles/tidyclust.html#extract-results))]. As k-means requires the number of clusters (k) to be specified in advance, we marked `num_clusters` with `tune()` so that an appropriate value could be selected later .
 
@@ -228,7 +231,7 @@ kmeans_wf <- workflows::workflow(rec, kmeans_spec)
 kmeans_wf
 ```
 
-# Number of clusters
+## k?
 
 We've treated the number of clusters (k) as a tuning parameter, and tested values from 2 to 10 on resamples. Resamples are different splits of our dataset, created by repeatedly dividing the observations. They let us test whether our clustering result is robust rather than dependent on one particular set of observations (Hennig, 2007). We used repeated V-fold cross-validation (5 folds, repeated 3 times), which gives 15 resamples. Each resample splits the LSOAs in two. The *analysis set* (about 80%) is used to train the recipe and fit k-means. The *assessment set* (the other 20%) isn't used for fitting, only for scoring the fitted model. This is like a train/test split repeated 15 times, with the *analysis set* as the training set and the *assessment set* as the test set. The difference is that we use the *assessment set* scores to choose k. We haven't kept a separate final test set, because clustering is unsupervised and we want to describe all the LSOAs, so the final model is fitted on all of them.
 
@@ -292,9 +295,12 @@ SSE falls steadily with no sharp elbow. Silhouette widths are low at every k (ab
 
 The last point is a judgement rather than a metric.  
 
-# Fit
 
-We've set `num_clusters` to our chosen value and fitted the `workflow` to all the data. 
+# Evaluate
+
+## Fit
+
+Before we evaluate our chosen model we've set `num_clusters` to our chosen value and fitted the `workflow` to all the data. 
 
 ```{r}
 #| label: kmeans-fit
@@ -316,7 +322,7 @@ kmeans_fit <- tidyclust::fit(kmeans_final_wf, data = df_cluster)
 kmeans_fit
 ```
 
-# Evaluate
+## Metrics
 
 The fitted workflow keeps the trained k-means model, but not the training rows or a trained version of the recipe. `kmeans_fit` holds the k-means centroids and cluster assignments, so it can label the data it was trained on, but it can't recompute distances from the original observations. The metrics we're going to use need those distances, so they need to take the data as an argument.
 
@@ -334,54 +340,11 @@ bind_rows(
   my_gt()
 ```
 
-## Silhouette plot
+The clustering accounts for about 41% of the total variance (`sse_ratio` of 0.59). The average silhouette width of 0.18 falls in the range usually described as weak structure, which fits the modest evidence for k = 4 above. The null comparison later in this document is what suggests the structure is more than noise.
 
-`silhouette()` returns a width for each LSOA, comparing how close it is to its own cluster with its nearest neighbouring cluster (ref??). Values near 1 indicate a good fit, and values below 0 suggest the LSOA may sit closer to another cluster. The dashed line is the average.
+## Heatmap
 
-```{r}
-#| label: fig-silhouette
-#| fig-cap: Silhouette width by LSOA
-#| code-fold: show
-
-sil <- tidyclust::silhouette(kmeans_fit, df_cluster)
-
-sil |>
-  arrange(cluster, desc(sil_width)) |>
-  mutate(i = row_number()) |>
-  ggplot(aes(sil_width, i, fill = cluster)) +
-  geom_col(width = 1, orientation = "y") +
-  geom_vline(xintercept = mean(sil$sil_width), linetype = "dashed") +
-  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank()) +
-  labs(x = "Silhouette width", y = NULL)
-```
-
-## Clusters in principal component space
-
-Projecting the standardised variables onto the first two principal components shows how the clusters sit relative to each other (ref??). A 2D projection can hide or exaggerate structure, so we need to treat it as indicative.
-
-```{r}
-#| label: fig-pca
-#| fig-cap: Clusters in principal component space
-#| code-fold: show
-
-# Pre-process (prep & train recipe)
-df_baked <- rec |>
-  recipes::prep() |>
-  recipes::bake(new_data = NULL)
-
-pca <- prcomp(select(df_baked, -LSOA21CD))
-
-bind_cols(
-  as_tibble(pca$x[, 1:2]),
-  cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster
-) |>
-  ggplot(aes(PC1, PC2, colour = cluster)) +
-  geom_point(alpha = 0.7)
-```
-
-## Cluster profiles
-
-A heatmap of the centroids shows what characterises each cluster. Centroids are in standardised units (z-scores), so red means a cluster is above average on that variable and blue means below. 
+A heatmap of the centroids shows what characterises each cluster. Centroids are in standardised units (z-scores), so red means a cluster is above average on that variable and blue means below.
 
 ```{r}
 #| label: fig-centroids
@@ -407,9 +370,9 @@ tidyclust::extract_centroids(kmeans_fit) |>
 
 There is a dense, central group (high population, road and junction density, high no-car share, close to the centre), a rural or outer group (far from the centre, low density, higher speeds), a more deprived group (higher unemployment and no-car share, low IMD decile) and a relatively affluent, car-owning suburban group. The differences between clusters are moderate apart from the central group, which fits the low silhouette widths.
 
-## Neighbourhood labels
+## LSOA IDs
 
-We need the LSOA IDs for subsequent comparisons.  
+We need the LSOA IDs for subsequent comparisons.
 
 ```{r}
 #| label: kmeans-augment
@@ -421,6 +384,176 @@ df_ntet <- df_cluster |>
   mutate(cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster)
 
 df_ntet
+```
+
+## NTET type names
+
+Instead of just using the default labels (e.g. "Cluster_3") we've defined some useful NTET names (e.g. "Rural"), a short description, and a colour for each one.
+
+```{r}
+#| label: tbl-ntet-lookup
+#| tbl-cap: "NTET types lookup"
+
+# One row per cluster: default label, NTET name, and map colour
+df_ntet_lookup <- tribble(
+  ~cluster,    ~ntet_name,         ~colour,     ~ntet_desc,
+  "Cluster_1", "Suburbs",          "#ffd92f",
+    "Higher unemployment and no-car share, low IMD decile.",
+  "Cluster_2", "Rural",            "#4daf4a",
+    "Far from the centre, low density, higher speeds.",
+  "Cluster_3", "Affluent suburbs",  "#8da0cb",
+    "Relatively affluent, car-owning suburban group,",
+  "Cluster_4", "Central",          "#895129",
+    "High population, road and junction density, high no-car share, close to the centre."
+) |>
+  mutate(ntet_name = factor(ntet_name, levels = ntet_name))
+
+# Wrapper function for displaying NTET gt tables
+ntet_gt <- function(data) {
+  data |>
+    my_gt() |>
+    tab_style(
+      style = cell_text(align = "left"),
+      locations = cells_body(columns = ntet_name)
+    ) |>
+    text_transform(
+      locations = cells_body(columns = colour),
+      fn = function(x) {
+        map(
+          x,
+          ~ html(
+            paste0(
+              '<span style="display:inline-block;',
+              'width:18px; height:18px;',
+              'background-color:', .x, ';',
+              'border:1px solid #777;',
+              'border-radius:3px;',
+              'vertical-align:middle;',
+              'margin-right:8px;"></span>',
+              .x
+            )
+          )
+        )
+      }
+    )
+}
+
+df_ntet_lookup |>
+  relocate(colour) |>
+  ntet_gt()
+```
+
+```{r}
+#| label: tbl-clusters-sample
+#| tbl-cap: "NTET sample"
+
+# Attach the NTET names to each LSOA
+df_ntet <- df_ntet |>
+  left_join(df_ntet_lookup, by = "cluster")
+
+df_ntet |>
+  head() |>
+  relocate(colour, .after = LSOA21CD) |> 
+  ntet_gt()
+```
+
+```{r}
+#| label: tbl-clusters-freq
+#| tbl-cap: "NTET types frequency"
+#| column: page-right
+
+df_ntet |>
+  count(cluster, ntet_name, colour, ntet_desc ) |>
+  relocate(n, colour) |> 
+  ntet_gt()
+```
+
+```{r}
+#| label: fig-clusters
+#| fig-cap: Map of NTET clusters
+
+# Map NTET names to colours, in lookup order
+pal <- leaflet::colorFactor(
+  palette = df_ntet_lookup$colour,
+  levels = levels(df_ntet_lookup$ntet_name),
+  na.color = "#cccccc"
+)
+
+# Join our clustering results to neighbourhood boundaries
+sf_ntet <- sf_lsoa |>
+  st_transform(4326) |>
+  left_join(df_ntet, by = "LSOA21CD")
+
+# Calculate our map extent
+bb <- sf_ntet |>
+  st_bbox()
+
+# Display map
+make_basemap() |>
+  fitBounds(bb[["xmin"]], bb[["ymin"]], bb[["xmax"]], bb[["ymax"]]) |>
+  addPolygons(
+    data = sf_ntet,
+    fillColor = ~pal(ntet_name),
+    fillOpacity = 0.6,
+    color = "black",
+    weight = 0.5,
+    smoothFactor = 0.5
+  ) |>
+  addLegend(
+    position = "topright",
+    pal = pal,
+    values = sf_ntet$ntet_name,
+    opacity = 0.6,
+    title = NULL
+  )
+```
+
+
+## Silhouette plot
+
+`silhouette()` returns a width for each LSOA, comparing how close it is to its own cluster with its nearest neighbouring cluster (ref??). Values near 1 indicate a good fit, and values below 0 suggest the LSOA may sit closer to another cluster. The dashed line is the average.
+
+```{r}
+#| label: fig-silhouette
+#| fig-cap: Silhouette width by LSOA
+#| code-fold: show
+
+sil <- tidyclust::silhouette(kmeans_fit, df_cluster)
+
+sil |>
+  arrange(cluster, desc(sil_width)) |>
+  mutate(i = row_number()) |>
+  ggplot(aes(sil_width, i, fill = cluster)) +
+  geom_col(width = 1, orientation = "y") +
+  geom_vline(xintercept = mean(sil$sil_width), linetype = "dashed") +
+  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank()) +
+  labs(x = "Silhouette width", y = NULL)
+```
+
+The average silhouette hides differences between clusters. Cluster 3 has no negative widths, while Cluster 4 has the highest share (6 of 28, about 21%). Across all clusters, 14 of the 343 LSOAs sit closer to a neighbouring cluster than to their own, which makes them candidates for closer inspection. Cluster 4 is also the smallest group, so its share is imprecise (a 95% interval runs roughly 7% to 37%).
+
+## Clusters in principal component space
+
+Projecting the standardised variables onto the first two principal components shows how the clusters sit relative to each other (ref??). A 2D projection can hide or exaggerate structure, so we need to treat it as indicative.
+
+```{r}
+#| label: fig-pca
+#| fig-cap: Clusters in principal component space
+#| code-fold: show
+
+# Pre-process (prep & train recipe)
+df_baked <- rec |>
+  recipes::prep() |>
+  recipes::bake(new_data = NULL)
+
+pca <- prcomp(select(df_baked, -LSOA21CD))
+
+bind_cols(
+  as_tibble(pca$x[, 1:2]),
+  cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster
+) |>
+  ggplot(aes(PC1, PC2, colour = cluster)) +
+  geom_point(alpha = 0.7)
 ```
 
 ## Comparison with OAC
@@ -500,9 +633,12 @@ dist_baked <- df_baked |>
   select(-LSOA21CD) |>
   dist()
 
+# Observed assignments taken from the fitted model
+observed_labels <- tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster
+
 set.seed(3918)
 null_random <- map(seq_len(n_sim), \(i) {
-  labels <- sample(df_ntet$cluster)
+  labels <- sample(observed_labels)
   tibble(
     sil = mean(
       cluster::silhouette(as.integer(labels), dist_baked)[, "sil_width"]
@@ -573,125 +709,3 @@ df_null |>
 ```
 
 The observed clustering beats both baselines on both measures, by a clear margin. Its silhouette (about 0.18) is more than double the best of the 200 permuted-data runs (about 0.09), and random assignment gives negative silhouettes. The observed ARI against OAC (about 0.17) is far above the null range (around 0, at most about 0.02). So although the silhouette is low in absolute terms, the clusters reflect real structure in the data rather than something k-means would find in any data with the same distributions. Permuting variables independently is a fairly weak null, because it removes all correlation between variables, so this shows the data is not unstructured rather than that k = 4 is the right model. The ARI baselines are near 0 by construction, so they mainly confirm that the ARI calculation behaves as expected.
-
-# Output
-
-Instead of just using the default labels (e.g. "Cluster_3") we've defined some useful NTET names (e.g. "Rural"), plus a colour for each one.
-
-```{r}
-#| label: tbl-ntet-lookup
-#| tbl-cap: "NTET types lookup"
-
-# One row per cluster: default label, NTET name, and map colour
-df_ntet_lookup <- tribble(
-  ~cluster,    ~ntet_name,         ~colour,     ~ntet_desc,
-  "Cluster_1", "Suburbs",          "#ffd92f", 
-    "Higher unemployment and no-car share, low IMD decile.",
-  "Cluster_2", "Rural",            "#4daf4a", 
-    "Far from the centre, low density, higher speeds.",
-  "Cluster_3", "Affluent suburbs",  "#8da0cb", 
-    "Relatively affluent, car-owning suburban group,",
-  "Cluster_4", "Central",          "#895129", 
-    "High population, road and junction density, high no-car share, close to the centre."
-) |>
-  mutate(ntet_name = factor(ntet_name, levels = ntet_name)) 
-
-# Wrapper function for displaying NTET gt tables
-ntet_gt <- function(data) {
-  data |>
-    my_gt() |>
-    tab_style(
-      style = cell_text(align = "left"),
-      locations = cells_body(columns = ntet_name)
-    ) |>
-    text_transform(
-      locations = cells_body(columns = colour),
-      fn = function(x) {
-        map(
-          x,
-          ~ html(
-            paste0(
-              '<span style="display:inline-block;',
-              'width:18px; height:18px;',
-              'background-color:', .x, ';',
-              'border:1px solid #777;',
-              'border-radius:3px;',
-              'vertical-align:middle;',
-              'margin-right:8px;"></span>',
-              .x
-            )
-          )
-        )
-      }
-    )
-}
-
-df_ntet_lookup |>
-  relocate(colour) |> 
-  ntet_gt()
-```
-
-```{r}
-#| label: tbl-clusters-sample
-#| tbl-cap: "NTET sample"
-
-# Attach the NTET names to each LSOA
-df_ntet <- df_ntet |>
-  left_join(df_ntet_lookup, by = "cluster")
-
-df_ntet |>
-  head() |>
-  relocate(colour, .after = LSOA21CD) |> 
-  ntet_gt()
-```
-
-```{r}
-#| label: tbl-clusters-freq
-#| tbl-cap: "NTET types frequency"
-#| column: page-right
-
-df_ntet |>
-  count(cluster, ntet_name, colour, ntet_desc ) |>
-  relocate(n, colour) |> 
-  ntet_gt()
-```
-
-```{r}
-#| label: fig-clusters
-#| fig-cap: Map of NTET clusters
-
-# Map NTET names to colours, in lookup order
-pal <- leaflet::colorFactor(
-  palette = df_ntet_lookup$colour,
-  levels = levels(df_ntet_lookup$ntet_name),
-  na.color = "#cccccc"
-)
-
-# Join our clustering results to neighbourhood boundaries
-sf_ntet <- sf_lsoa |>
-  st_transform(4326) |>
-  left_join(df_ntet, by = "LSOA21CD")
-
-# Calculate our map extent
-bb <- sf_ntet |>
-  st_bbox()
-
-# Display map
-make_basemap() |>
-  fitBounds(bb[["xmin"]], bb[["ymin"]], bb[["xmax"]], bb[["ymax"]]) |>
-  addPolygons(
-    data = sf_ntet,
-    fillColor = ~pal(ntet_name),
-    fillOpacity = 0.6,
-    color = "black",
-    weight = 0.5,
-    smoothFactor = 0.5
-  ) |>
-  addLegend(
-    position = "topright",
-    pal = pal,
-    values = sf_ntet$ntet_name,
-    opacity = 0.6,
-    title = NULL
-  )
-```
