@@ -54,6 +54,8 @@ _targets/
 .copilot
 *.html
 *_files/
+# Keep rendered Quarto figure folders in docs/
+!docs/*_files/
 /*.docx
 /.quarto/
 **/*.quarto_ipynb
