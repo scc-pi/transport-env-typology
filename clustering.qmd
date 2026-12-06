@@ -304,7 +304,6 @@ Before we evaluate our chosen model we've set `num_clusters` to our chosen value
 
 ```{r}
 #| label: kmeans-fit
-#| code-fold: show
 
 # Works on Posit Cloud with {tune} 2.1.0 & {tidyclust} 0.3.2
 # kmeans_final_wf <- tune::finalize_workflow(kmeans_wf, tibble(num_clusters = 4))
@@ -329,7 +328,6 @@ The fitted workflow keeps the trained k-means model, but not the training rows o
 ```{r}
 #| label: tbl-evaluate
 #| tbl-cap: Cluster metrics
-#| code-fold: show
 
 # Metrics need training rows as they're not retained by fitted workflow
 bind_rows(
@@ -349,7 +347,6 @@ A heatmap of the centroids shows what characterises each cluster. Centroids are 
 ```{r}
 #| label: fig-centroids
 #| fig-cap: Cluster profiles heatmap
-#| code-fold: show
 
 tidyclust::extract_centroids(kmeans_fit) |>
   pivot_longer(-.cluster, names_to = "variable", values_to = "centroid") |>
@@ -370,38 +367,38 @@ tidyclust::extract_centroids(kmeans_fit) |>
 
 There is a dense, central group (high population, road and junction density, high no-car share, close to the centre), a rural or outer group (far from the centre, low density, higher speeds), a more deprived group (higher unemployment and no-car share, low IMD decile) and a relatively affluent, car-owning suburban group. The differences between clusters are moderate apart from the central group, which fits the low silhouette widths.
 
-## LSOA IDs
+## NTET types 
 
-We need the LSOA IDs for subsequent comparisons.
+We need the LSOA IDs alongside each cluster assignment.
 
 ```{r}
-#| label: kmeans-augment
-#| code-fold: show
+#| label: tbl-kmeans-augment
+#| tbl-cap: Sample of cluster assignments with LSOA ID
 
 # Row order matches df_cluster, so the LSOA ID stays alongside its cluster
 df_ntet <- df_cluster |>
   select(LSOA21CD) |>
   mutate(cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster)
 
-df_ntet
+df_ntet |>
+  head() |> 
+  my_gt()
 ```
-
-## NTET type names
 
 Instead of just using the default labels (e.g. "Cluster_3") we've defined some useful NTET names (e.g. "Rural"), a short description, and a colour for each one.
 
 ```{r}
 #| label: tbl-ntet-lookup
-#| tbl-cap: "NTET types lookup"
+#| tbl-cap: NTET types lookup
 
 # One row per cluster: default label, NTET name, and map colour
 df_ntet_lookup <- tribble(
   ~cluster,    ~ntet_name,         ~colour,     ~ntet_desc,
-  "Cluster_1", "Suburbs",          "#ffd92f",
+  "Cluster_1", "Residential",      "#ffd92f",
     "Higher unemployment and no-car share, low IMD decile.",
   "Cluster_2", "Rural",            "#4daf4a",
     "Far from the centre, low density, higher speeds.",
-  "Cluster_3", "Affluent suburbs",  "#8da0cb",
+  "Cluster_3", "Affluent",         "#8da0cb",
     "Relatively affluent, car-owning suburban group,",
   "Cluster_4", "Central",          "#895129",
     "High population, road and junction density, high no-car share, close to the centre."
@@ -445,7 +442,7 @@ df_ntet_lookup |>
 
 ```{r}
 #| label: tbl-clusters-sample
-#| tbl-cap: "NTET sample"
+#| tbl-cap: NTET sample
 
 # Attach the NTET names to each LSOA
 df_ntet <- df_ntet |>
@@ -459,7 +456,7 @@ df_ntet |>
 
 ```{r}
 #| label: tbl-clusters-freq
-#| tbl-cap: "NTET types frequency"
+#| tbl-cap: NTET types frequency
 #| column: page-right
 
 df_ntet |>
@@ -516,21 +513,25 @@ make_basemap() |>
 ```{r}
 #| label: fig-silhouette
 #| fig-cap: Silhouette width by LSOA
-#| code-fold: show
 
 sil <- tidyclust::silhouette(kmeans_fit, df_cluster)
 
 sil |>
-  arrange(cluster, desc(sil_width)) |>
+  left_join(df_ntet_lookup, by = "cluster") |>
+  arrange(ntet_name, desc(sil_width)) |>
   mutate(i = row_number()) |>
-  ggplot(aes(sil_width, i, fill = cluster)) +
+  ggplot(aes(sil_width, i, fill = ntet_name)) +
   geom_col(width = 1, orientation = "y") +
   geom_vline(xintercept = mean(sil$sil_width), linetype = "dashed") +
+  scale_fill_manual(
+    values = setNames(df_ntet_lookup$colour, df_ntet_lookup$ntet_name),
+    guide = guide_legend(reverse = TRUE)
+  ) +
   theme(axis.text.y = element_blank(), axis.ticks.y = element_blank()) +
-  labs(x = "Silhouette width", y = NULL)
+  labs(x = "Silhouette width", y = NULL, fill = "Cluster")
 ```
 
-The average silhouette hides differences between clusters. Cluster 3 has no negative widths, while Cluster 4 has the highest share (6 of 28, about 21%). Across all clusters, 14 of the 343 LSOAs sit closer to a neighbouring cluster than to their own, which makes them candidates for closer inspection. Cluster 4 is also the smallest group, so its share is imprecise (a 95% interval runs roughly 7% to 37%).
+The "Affluent" cluster has no negative widths, while "Central" has the highest share (6 of 28, about 21%). Across all clusters, 14 of the 343 LSOAs sit closer to a neighbouring cluster than to their own, which makes them candidates for closer inspection. "Central" is also the smallest group, so its share is imprecise (a 95% interval runs roughly 7% to 37%).
 
 ## Clusters in principal component space
 
@@ -539,7 +540,6 @@ Projecting the standardised variables onto the first two principal components sh
 ```{r}
 #| label: fig-pca
 #| fig-cap: Clusters in principal component space
-#| code-fold: show
 
 # Pre-process (prep & train recipe)
 df_baked <- rec |>
@@ -552,8 +552,14 @@ bind_cols(
   as_tibble(pca$x[, 1:2]),
   cluster = tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster
 ) |>
-  ggplot(aes(PC1, PC2, colour = cluster)) +
-  geom_point(alpha = 0.7)
+  left_join(df_ntet_lookup, by = "cluster") |>
+  ggplot(aes(PC1, PC2, colour = ntet_name)) +
+  geom_point(alpha = 0.7) +
+  scale_colour_manual(
+    values = setNames(df_ntet_lookup$colour, df_ntet_lookup$ntet_name),
+    guide = guide_legend(reverse = TRUE)
+  ) +
+  labs(colour = "Cluster")
 ```
 
 ## Comparison with OAC
@@ -563,7 +569,6 @@ As an existing, openly available classification, the ONS Output Area Classificat
 ```{r}
 #| label: fig-oac-compare
 #| fig-cap: NTET clusters by OAC supergroup
-#| code-fold: show
 
 tar_load(file_oac)
 
@@ -602,7 +607,6 @@ df_vs_oac |>
 ```{r}
 #| label: tbl-oac-ari
 #| tbl-cap: "Adjusted Rand index against OAC supergroups"
-#| code-fold: show
 
 tibble(ARI = round(adjusted_rand(df_vs_oac$cluster, df_vs_oac$oac), 2)) |>
   my_gt()
@@ -623,7 +627,6 @@ For both we recorded average silhouette width and the ARI against the OAC superg
 #| label: fig-null-baselines
 #| fig-cap: Observed silhouette and ARI (dashed lines) against null baselines
 #| fig-height: 6
-#| code-fold: show
 
 n_sim <- 200
 
