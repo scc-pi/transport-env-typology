@@ -1,0 +1,101 @@
+---
+title: "Further Work"
+subtitle: "Neighbourhood Transport Environment Typology"
+format:
+  html:
+    css: resources/styles.css
+    code-tools: true
+    self-contained: false
+    code-fold: true
+    toc: true
+    toc-depth: 5
+    toc-expand: 1
+    number-sections: true
+    fig-cap-location: bottom
+    fig-align: left
+    code-links:
+      - text: scc-pi/transport-env-typology
+        icon: github
+        href: https://github.com/scc-pi/transport-env-typology
+  docx:
+    toc: false 
+    reference-doc: resources/reference-one-page.docx
+execute:
+  warning: false
+  message: false
+---
+
+```{mermaid}
+%%| label: fig-nt
+%%| echo: true
+%%| code-fold: true
+%%| fig-cap: Overview of our tidymodels code 
+
+flowchart LR
+    ROOT["Sheffield Neighbourhood Typology"]
+
+    subgraph L1["LEVEL 1: General Geodemographic Supergroups"]
+        direction TB
+        A["A. Urban Centres"]
+        B["B. Established Suburbs"]
+        C["C. Disadvantaged Urban Communities"]
+        D["D. Peripheral and Rural Areas"]
+    end
+
+    subgraph L2["LEVEL 2: Transport-Specific Neighbourhood Types"]
+        direction TB
+
+        A1["A1. Highly Connected Urban Core"]
+        A2["A2. Dense Areas with Limited Accessibility"]
+        A3["A3. Employment and Interchange Areas"]
+        A4["A4. High-Traffic Mixed-Use Corridors"]
+
+        B1["B1. Car-Dependent Residential Suburbs"]
+        B2["B2. Well-Connected Suburbs"]
+        B3["B3. Low-Car Suburban Neighbourhoods"]
+        B4["B4. Suburbs with Limited Public Transport"]
+
+        C1["C1. Transit-Served Disadvantaged Areas"]
+        C2["C2. Transport-Disadvantaged Residential Areas"]
+        C3["C3. High-Traffic Urban Corridors"]
+        C4["C4. Low-Car Areas with Poor Accessibility"]
+
+        D1["D1. Rural Settlements with Limited Services"]
+        D2["D2. Peripheral Car-Dependent Areas"]
+        D3["D3. Major-Road-Connected Peripheral Areas"]
+        D4["D4. Isolated Rural Communities"]
+    end
+
+    ROOT --> A
+    ROOT --> B
+    ROOT --> C
+    ROOT --> D
+
+    A --> A1
+    A --> A2
+    A --> A3
+    A --> A4
+
+    B --> B1
+    B --> B2
+    B --> B3
+    B --> B4
+
+    C --> C1
+    C --> C2
+    C --> C3
+    C --> C4
+
+    D --> D1
+    D --> D2
+    D --> D3
+    D --> D4
+
+    classDef root fill:#263238,color:#fff,stroke:#263238
+    classDef supergroup fill:#1565C0,color:#fff,stroke:#0D47A1
+    classDef transport fill:#E3F2FD,color:#123,stroke:#90CAF9
+
+    class ROOT root
+    class A,B,C,D supergroup
+    class A1,A2,A3,A4,B1,B2,B3,B4,C1,C2,C3,C4,D1,D2,D3,D4 transport
+```
