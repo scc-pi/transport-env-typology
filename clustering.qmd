@@ -465,6 +465,8 @@ df_ntet |>
   ntet_gt()
 ```
 
+## NTET map
+
 ```{r}
 #| label: fig-clusters
 #| fig-cap: Map of NTET clusters
@@ -508,7 +510,7 @@ make_basemap() |>
 
 ## Silhouette plot
 
-`silhouette()` returns a width for each LSOA, comparing how close it is to its own cluster with its nearest neighbouring cluster (ref??). Values near 1 indicate a good fit, and values below 0 suggest the LSOA may sit closer to another cluster. The dashed line is the average.
+`silhouette()` returns a width for each LSOA, comparing how close it is to its own cluster with its nearest neighbouring cluster. Values near 1 indicate a good fit, and values below 0 suggest the LSOA may sit closer to another cluster. The dashed line is the average.
 
 ```{r}
 #| label: fig-silhouette
@@ -523,6 +525,15 @@ sil |>
   ggplot(aes(sil_width, i, fill = ntet_name)) +
   geom_col(width = 1, orientation = "y") +
   geom_vline(xintercept = mean(sil$sil_width), linetype = "dashed") +
+  annotate(
+    "text",
+    x = mean(sil$sil_width),
+    y = Inf,
+    label = "Mean",
+    angle = 90,
+    vjust = -0.5,
+    hjust = 1.1
+  ) +  
   scale_fill_manual(
     values = setNames(df_ntet_lookup$colour, df_ntet_lookup$ntet_name),
     guide = guide_legend(reverse = TRUE)
@@ -531,7 +542,7 @@ sil |>
   labs(x = "Silhouette width", y = NULL, fill = "Cluster")
 ```
 
-The "Affluent" cluster has no negative widths, while "Central" has the highest share (6 of 28, about 21%). Across all clusters, 14 of the 343 LSOAs sit closer to a neighbouring cluster than to their own, which makes them candidates for closer inspection. "Central" is also the smallest group, so its share is imprecise (a 95% interval runs roughly 7% to 37%).
+14 LSOAs have a negative silhouette width, meaning that on average they are closer to the members of a neighbouring cluster than to the members of their own. All 14 remain nearest their own centroid, so these LSOAs are candidates for closer inspection rather than misallocated.The "Affluent" cluster has no negative widths, while "Central" has the highest share (6 of 28, about 21%).
 
 ## Clusters in principal component space
 
@@ -614,101 +625,52 @@ tibble(ARI = round(adjusted_rand(df_vs_oac$cluster, df_vs_oac$oac), 2)) |>
 
 Agreement with OAC is low (ARI of about 0.17). That is expected, because OAC is built from demographic variables and NTET from transport and built-environment ones, so the two aren't trying to recover the same groups. There is some correspondence at the extremes, the central cluster contains nearly all of OAC supergroup 3 (Multicultural and Educated Urbanites), and the rural cluster maps mainly to supergroups 1 and 2 (Retired Professionals, and Suburbanites and Peri-Urbanites). The more urban clusters mix several supergroups, including 4, 6 and 7, so NTET adds information that OAC doesn't capture rather than reproducing it. ARI measures similarity rather than quality, so a low value doesn't show NTET is better or worse than OAC.
 
-## Null baselines
+## Null baseline
 
-Silhouette and ARI values of about 0.18 are low in absolute terms, so we need to know what a clustering of data with no structure would score. We simulate two null baselines, 200 times each:
-
-- **Permuted data** - each variable is shuffled independently, which keeps its distribution but destroys the relationships between variables. We then run the same recipe and k-means (k = 4) on the shuffled data.
-- **Random assignment** - the real cluster labels are shuffled across the LSOAs, which keeps the cluster sizes but removes any link between a cluster and its LSOAs' characteristics.
-
-For both we recorded average silhouette width and the ARI against the OAC supergroups. The silhouette for random assignment is calculated on the real standardised data.
+This check uses silhouette width and asks what k-means produces when there is no structure at all. We create random data for each LSOA and each variable, we draw a value uniformly between that variable's minimum and maximum (after the recipe's transformations). We cluster the random data with k = 4 and record the average silhouette width, repeating this 200 times.
 
 ```{r}
-#| label: fig-null-baselines
-#| fig-cap: Observed silhouette and ARI (dashed lines) against null baselines
-#| fig-height: 6
+#| label: fig-null-uniform
+#| fig-cap: Null baseline
 
+# Repeat the simulation 200 times
 n_sim <- 200
 
-# Distances between LSOAs in the standardised data, 
-# for the random assignment silhouettes
-dist_baked <- df_baked |>
-  select(-LSOA21CD) |>
-  dist()
+# NTET model's average silhouette width for comparison
+ntet_sil <- tidyclust::silhouette_avg(kmeans_fit, df_cluster)$.estimate
 
-# Observed assignments taken from the fitted model
-observed_labels <- tidyclust::extract_cluster_assignment(kmeans_fit)$.cluster
+# Pre-processed predictors (same ones model fitted on)
+df_baked_minus_id <- df_baked |>
+  select(-LSOA21CD)
 
-set.seed(3918)
-null_random <- map(seq_len(n_sim), \(i) {
-  labels <- sample(observed_labels)
-  tibble(
-    sil = mean(
-      cluster::silhouette(as.integer(labels), dist_baked)[, "sil_width"]
-    ),
-    ari = adjusted_rand(labels, df_vs_oac$oac)
-  )
-}) |>
-  list_rbind() |>
-  mutate(null = "Random assignment")
+# Random data drawn from variable's minimum & maximum
+set.seed(6042)
+null_uniform_sil <- map_dbl(seq_len(n_sim), \(i) {
+  x_null <- map(df_baked_minus_id, \(v) runif(length(v), min(v), max(v))) |>
+    as_tibble()
+  km <- kmeans(x_null, centers = 4, nstart = 1)
+  mean(cluster::silhouette(km$cluster, dist(x_null))[, "sil_width"])
+})
 
-null_permuted <- map(seq_len(n_sim), \(i) {
-  df_perm <- df_cluster |>
-    mutate(across(-LSOA21CD, sample))
-  fit_perm <- tidyclust::fit(kmeans_final_wf, data = df_perm)
-  tibble(
-    sil = tidyclust::silhouette_avg(fit_perm, df_perm)$.estimate,
-    ari = adjusted_rand(
-      tidyclust::extract_cluster_assignment(fit_perm)$.cluster,
-      df_vs_oac$oac
-    )
-  )
-}) |>
-  list_rbind() |>
-  mutate(null = "Permuted data")
-
-df_null <- bind_rows(null_random, null_permuted)
-
-df_observed <- tibble(
-  metric = c("Average silhouette width", "ARI vs OAC"),
-  value = c(
-    tidyclust::silhouette_avg(kmeans_fit, df_cluster)$.estimate,
-    adjusted_rand(df_vs_oac$cluster, df_vs_oac$oac)
-  )
-)
-
-df_null |>
-  pivot_longer(c(sil, ari), names_to = "metric", values_to = "value") |>
-  mutate(
-    metric = recode(
-      metric, 
-      sil = "Average silhouette width", 
-      ari = "ARI vs OAC"
-    )
-  ) |>
-  ggplot(aes(value)) +
+# Histogram
+tibble(sil = null_uniform_sil) |>
+  ggplot(aes(sil)) +
   geom_histogram(bins = 30) +
-  geom_vline(data = df_observed, aes(xintercept = value), linetype = "dashed") +
-  facet_grid(null ~ metric, scales = "free_x") +
-  labs(x = NULL, y = "Simulations")
+  geom_vline(xintercept = ntet_sil, linetype = "dashed") +
+  annotate(
+    "text",
+    x = ntet_sil,
+    y = Inf,
+    label = "NTET",
+    angle = 90,
+    vjust = -0.5,
+    hjust = 1.1
+  ) +
+  labs(
+    x = "Average silhouette width", 
+    y = "Simulations",
+    subtitle = "NTET silhouette width against 200 random datasets"
+  )
 ```
 
-```{r}
-#| label: tbl-null-baselines
-#| tbl-cap: "Observed metrics and the maximum across 200 simulations for each null baseline"
-
-df_null |>
-  summarise(Silhouette = max(sil), `ARI vs OAC` = max(ari), .by = null) |>
-  bind_rows(
-    tibble(
-      null = "Observed (k = 4)",
-      Silhouette = df_observed$value[1],
-      `ARI vs OAC` = df_observed$value[2]
-    )
-  ) |>
-  rename(Baseline = null) |>
-  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
-  my_gt()
-```
-
-The observed clustering beats both baselines on both measures, by a clear margin. Its silhouette (about 0.18) is more than double the best of the 200 permuted-data runs (about 0.09), and random assignment gives negative silhouettes. The observed ARI against OAC (about 0.17) is far above the null range (around 0, at most about 0.02). So although the silhouette is low in absolute terms, the clusters reflect real structure in the data rather than something k-means would find in any data with the same distributions. Permuting variables independently is a fairly weak null, because it removes all correlation between variables, so this shows the data is not unstructured rather than that k = 4 is the right model. The ARI baselines are near 0 by construction, so they mainly confirm that the ARI calculation behaves as expected.
+The NTET silhouette is higher than all 200 random datasets, so the clustering separates LSOAs more than k-means does on unstructured data with the same ranges. 
